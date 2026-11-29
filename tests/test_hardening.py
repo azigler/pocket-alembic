@@ -404,3 +404,46 @@ class Wedge(AgentCase):
         self.assertNotEqual(s["status"], "pending")
         self.assertTrue(str(s["status"]).startswith("error"))
         self.agent.resume_all()  # no pending source left to crash on
+
+
+class LockHolds(AgentCase):
+    def lock_during_next_call(self, aid):
+        real = self.agent.model.complete
+
+        def complete(prompt, **kw):
+            self.agent.model.complete = real
+            out = real(prompt, **kw)
+            self.agent.set_locked(aid, True)  # the owner locks mid-call
+            return out
+
+        self.agent.model.complete = complete
+
+    def test_restore_refuses_on_a_locked_alembic(self):
+        aid, _, _ = self.create()
+        self.answer(aid, letter="A")
+        self.agent.set_locked(aid, True)
+        with self.assertRaises(PermissionError):
+            self.agent.restore(aid, 0)
+        self.assertIsNone(self.a(aid)["restore_to"])
+
+    def test_a_reread_in_flight_changes_nothing_once_locked(self):
+        aid, _, _ = self.create()
+        self.answer(aid, letter="A")
+        self.lock_during_next_call(aid)
+        self.agent.add_comment(aid, "source:1", "Is this current?", "Sam")
+        a = self.a(aid)
+        self.assertEqual(a["stage"], "locked")
+        self.assertEqual([c["by"] for c in a["comments"]], ["Sam"])  # no reply
+        self.assertEqual(a["notifications"][-1]["kind"], "comment")
+
+    def test_a_plan_in_flight_is_dropped_once_locked_and_runs_on_unlock(self):
+        aid, _, _ = self.create()
+        v = self.a(aid)["plan_version"]
+        self.lock_during_next_call(aid)
+        self.answer(aid, letter="A")
+        a = self.a(aid)
+        self.assertEqual(a["stage"], "locked")
+        self.assertEqual(a["plan_version"], v)
+        self.assertEqual(a["pending"][0], "plan")
+        self.agent.set_locked(aid, False)  # unlock: the waiting work runs
+        self.assertEqual(self.a(aid)["plan_version"], v + 1)

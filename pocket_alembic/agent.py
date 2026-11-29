@@ -80,6 +80,10 @@ class BudgetPaused(Exception):
     """Today's spend budget is used: the step waits for the next UTC day."""
 
 
+class Locked(Exception):
+    """The Alembic was locked while a step ran: drop the step's result."""
+
+
 def utc_now():
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -699,9 +703,14 @@ class Agent:
                 self.save_global()
 
     def _complete(self, a, prompt, **kw):
-        """One model call, through the budget gate."""
+        """One model call, through the budget gate. If the Alembic was
+        locked while the call ran, its reply is dropped (Locked)."""
         self._spend(a, "model")
-        return self.model.complete(prompt, **kw)
+        reply = self.model.complete(prompt, **kw)
+        with self.lock:
+            if a["stage"] == "locked":
+                raise Locked(a["id"])
+        return reply
 
     def page_create_ok(self, ip):
         return self._count_goal(
@@ -1163,15 +1172,19 @@ class Agent:
             a["stage"] = stage
 
     def set_locked(self, aid, locked):
+        unlocked = False
         with self.lock:
             a = self._get(aid)
             new = "locked" if locked else self._natural_stage(a)
             if a["stage"] != new:
+                unlocked = a["stage"] == "locked"
                 a["stage"] = new
                 if locked:  # a locked plan is final: no loop runs on it
                     a["pending"] = [p for p in a["pending"] if p != "reread"]
                 self.log("locked" if locked else "unlocked", aid)
                 self.touch(a, ["stage"])
+        if unlocked:  # work that waited while it was locked runs now
+            self.kick(aid)
 
     def restore(self, aid, n):
         """Rewind ONE Alembic to version n from its own on-disk snapshot.
@@ -1179,6 +1192,7 @@ class Agent:
         n = int(n)
         with self.lock:
             a = self._get(aid)
+            self._writable(a)
             if not any(v["n"] == n for v in a["versions"]):
                 raise KeyError(n)
             if not os.path.isfile(
@@ -1315,7 +1329,9 @@ class Agent:
             while True:
                 with self.lock:
                     a = self.alembics.get(aid)
-                    if not a:
+                    if not a or a["stage"] == "locked":
+                        # A locked Alembic never changes: its pending work
+                        # waits, untouched, until the owner unlocks it.
                         return
                     restore_to = a.get("restore_to")
                 if restore_to is not None:
@@ -1342,7 +1358,12 @@ class Agent:
                     return
                 with self.lock:
                     a = self.alembics.get(aid)
-                    if not a or not a["pending"] or a["stuck"]:
+                    if (
+                        not a
+                        or not a["pending"]
+                        or a["stuck"]
+                        or a["stage"] == "locked"
+                    ):
                         return
                     step = a["pending"][0]
                     wait = (
@@ -1367,6 +1388,14 @@ class Agent:
                             a["paused"] = "budget"
                             self.log(f"step {step} paused: {PAUSED_TEXT}", aid)
                             self.touch(a, ["stage"])
+                    return
+                except Locked:
+                    # Locked while the model answered: the reply is dropped
+                    # and the step waits for an unlock. The log line is
+                    # Sprite-wide, so the locked Alembic itself is untouched.
+                    with self.lock:
+                        self.log("a step was dropped: its Alembic was locked")
+                        self.save_global()
                     return
                 except (
                     GatewayError,
