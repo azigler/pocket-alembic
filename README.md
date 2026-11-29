@@ -292,9 +292,11 @@ without them, plain lists. No external fonts, no CDN, no build step.
   recorded as failed, never filled in.
 - **Model.** OpenRouter through its connector. Prompts are plain files in
   `prompts/` (`plan.txt`, `question.txt`).
-- **Connector strip.** Each index load calls each connector live and
+- **Connector strip.** An index load calls each connector live and
   shows `ok`, `failing` or `not configured`. It never shows `ok` without
-  a live answer.
+  a live answer. The result is kept for 20 s, and loads that arrive
+  while a check runs wait for it and share it, so a burst of loads makes
+  one check per connector.
 - **Resume.** Each step is saved before it runs; a restart resumes it. A
   step that fails three times waits and retries after five minutes (or on
   the owner's Retry). Model calls run outside the state lock, so pages

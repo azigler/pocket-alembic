@@ -137,7 +137,7 @@ class Index(ServerCase):
         self.assertIn("$9.87 left", strip["OpenRouter"]["detail"])
         self.world.fail.add("openrouter")
         self.agent.capture.c.connection_id = ""
-        strip = {c["name"]: c for c in page.check_connectors(self.agent)}
+        strip = {c["name"]: c for c in page.check_connectors(self.agent, max_age=0)}
         self.assertEqual(strip["OpenRouter"]["status"], "failing")
         self.assertEqual(strip["OpenRouter"]["detail"], "HTTP 503")
         self.assertEqual(strip["Firecrawl"]["status"], "not configured")

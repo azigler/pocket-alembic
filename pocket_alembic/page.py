@@ -15,6 +15,8 @@ pa-graph.js) is loaded when present; static/style.css is the fallback.
 
 import os
 import re
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
 
@@ -25,6 +27,8 @@ STATIC_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static"
 )
 CHECK_TIMEOUT = 8
+CHECK_CACHE_SECONDS = 20
+_CHECK_LOCK = threading.Lock()
 KIT_CSS = ("pa.css",)
 KIT_JS = ("pa-sketch.js", "pa-graph.js", "pa-plan.js")
 
@@ -61,8 +65,21 @@ def _check(name, configured, fn):
         return {"name": name, "status": "failing", "detail": str(e)[:80]}
 
 
-def check_connectors(agent):
-    """Run every check now, in parallel. Never cached: one call per page load."""
+def check_connectors(agent, max_age=CHECK_CACHE_SECONDS):
+    """The strip, cached for max_age seconds. Single-flight: while one
+    probe runs, other page loads wait for it and share its result, so a
+    burst of index loads costs one probe of each provider."""
+    with _CHECK_LOCK:
+        hit = getattr(agent, "_strip_cache", None)
+        if hit and time.monotonic() - hit[0] < max_age:
+            return [dict(x) for x in hit[1]]
+        results = _probe_connectors(agent)
+        agent._strip_cache = (time.monotonic(), results)
+        return [dict(x) for x in results]
+
+
+def _probe_connectors(agent):
+    """Run every check now, in parallel."""
     cp = agent.cp
     jobs = [
         ("AgentMail", agent.mail.configured, agent.mail.check),
@@ -393,7 +410,7 @@ def render_alembic(agent, aid, role, reveal=None, admin=False):
         '<ol id="pa-changes" class="pa-change-feed"></ol></section>'
         '<section id="comments" class="pa-card"><h2>Comments</h2>'
         '<p class="pa-hint">Comment on a source, a question or a step of the map. The'
-        " agent reads each one and replies here.</p><div id=\"pa-comments\"></div></section>"
+        ' agent reads each one and replies here.</p><div id="pa-comments"></div></section>'
         '<section id="transmute" class="pa-card"><h2>Transmute: the plan</h2>'
         '<p id="pa-plan-meta" class="pa-meta"></p><p id="pa-loop" class="pa-loop"></p>'
         '<pre id="pa-plan" class="pa-plan"></pre>'
@@ -407,7 +424,7 @@ def render_alembic(agent, aid, role, reveal=None, admin=False):
         '<div id="pa-node" class="pa-node-panel" aria-live="polite"></div></section>'
         '<section id="eject" class="pa-card"><h2>Eject</h2>'
         '<p class="pa-hint">Take the plan with you: the steps in order, each with its check'
-        " and its source links.</p><p id=\"pa-eject\"></p></section>"
+        ' and its source links.</p><p id="pa-eject"></p></section>'
         '<section id="versions" class="pa-card"><h2>Versions</h2>'
         "<p class=pa-hint>Each version has a Sprite checkpoint and its own snapshot."
         " Restore here rewinds this Alembic only.</p>"

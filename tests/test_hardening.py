@@ -179,3 +179,38 @@ class PublicFeed(AgentCase):
         self.assertTrue(any(ev["who"] == "" for ev in feed))
         n_priv = sum(1 for e in self.agent.g["events"] if e.get("aid") == priv)
         self.assertGreater(n_priv, 0)
+
+
+class ConnectorCache(AgentCase):
+    def test_a_burst_of_loads_shares_one_probe(self):
+        import threading
+        import time
+
+        from pocket_alembic import page
+
+        n = {"model": 0}
+        real = self.agent.model.check
+
+        def slow_check():
+            n["model"] += 1
+            time.sleep(0.3)
+            return real()
+
+        self.agent.model.check = slow_check
+        out = []
+        ts = [
+            threading.Thread(
+                target=lambda: out.append(page.check_connectors(self.agent))
+            )
+            for _ in range(8)
+        ]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(20)
+        self.assertEqual(len(out), 8)
+        self.assertEqual(n["model"], 1)
+        page.check_connectors(self.agent)  # within 20 s: still cached
+        self.assertEqual(n["model"], 1)
+        page.check_connectors(self.agent, max_age=0)  # stale: probes again
+        self.assertEqual(n["model"], 2)
