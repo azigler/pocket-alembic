@@ -14,7 +14,7 @@ Plain files, no build step. Every URL inside the kit is relative, so the folder 
 <script src="/static/kit/pa-plan.js"></script>     <!-- window.PAPlan -->
 ```
 
-The three scripts load their vendor files (`vendor/rough.js`, `vendor/d3-*.min.js`) on demand from
+The three scripts load their vendor files (`vendor/rough.js`, `vendor/d3-*-min.js`) on demand from
 their own folder. `window.PAGraph` and `window.PAPlan` exist as soon as the script runs.
 Without JS every component still looks hand-cut (CSS borders); with JS the lines turn sketchy.
 
@@ -57,6 +57,9 @@ g.pick(id); g.fit(); g.zoom(1.3); g.stats(); g.destroy(); await g.ready;
 // desktop) plus the hovered or picked node. A label tries below, above, right, left of its node and
 // is dropped if it would touch another label or another node. On touch the first tap picks a node.
 // radius = clamp(8 + 5.2 * sqrt(sources + answers), 9, 46). Empty arrays show the empty state.
+// The box gets .is-loading until the vendor files load, then .is-drawn while it shows nodes
+// (.is-failed if they never load). A host's plain list right after the box, #pa-public or any
+// [data-pa-graph-fallback] sibling, is hidden while .is-drawn is set.
 
 const p = PAPlan.mount(el, { nodes: [{ id, label, done, check }], edges: [{ source, target }] }, opts);
 p.update(data);            // cards slide to new places, new cards pop, a newly done node draws its tick
