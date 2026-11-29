@@ -2013,7 +2013,7 @@ class Agent:
                             "md": f"/a/{aid}/plan.md",
                             "json": f"/a/{aid}/plan.json",
                         }
-                        if n >= 0 or graph["nodes"]
+                        if graph["nodes"] or (n >= 0 and self.plan_text(aid, n))
                         else None
                     ),
                 },

@@ -1,0 +1,2070 @@
+{
+  "seeds": [
+    {
+      "seed_id": "pickup-air-science",
+      "title": "Is the Air Worse at School Pickup?",
+      "goal_text": "Find out with real measurements whether the afternoon pickup line raises fine-particle levels on our street, and share fair, plain results with the school community.",
+      "visibility": "public",
+      "stage": "sources",
+      "direction": "a",
+      "locked": false,
+      "sources": [
+        {
+          "url": "https://www.epa.gov/air-sensor-toolbox",
+          "note": "EPA's hub for choosing, testing and using low-cost air sensors, including side-by-side checks (co-location) at official monitors."
+        },
+        {
+          "url": "https://www.epa.gov/air-sensor-toolbox/how-use-air-sensors-air-sensor-guidebook",
+          "note": "EPA's guidebook on how to plan a sensor study and read the data. The study plan follows it."
+        },
+        {
+          "url": "https://www.airnow.gov/",
+          "note": "Official air quality and the nearest regulatory monitor. Our corrected numbers get checked against it."
+        },
+        {
+          "url": "https://www.epa.gov/pm-pollution/particulate-matter-pm-basics",
+          "note": "What PM2.5 is: fine particles 2.5 micrometers and smaller. It defines what we measure."
+        },
+        {
+          "url": "https://amt.copernicus.org/articles/14/4617/2021/",
+          "note": "Barkjohn et al. (2021): a US-wide correction for PurpleAir PM2.5 data. Adding relative humidity reduces the bias. This explains high raw readings on damp days."
+        },
+        {
+          "url": "https://www.aqmd.gov/aq-spec",
+          "note": "South Coast AQMD's field and lab evaluations of low-cost sensors. It helps pick a sensor model that tracks the reference well."
+        }
+      ],
+      "details": [
+        {
+          "by": "Lena",
+          "text": "you can smell exhaust at 3pm when the pickup line wraps the block, engines running. is it actually bad or just smelly?? want numbers not a rant."
+        },
+        {
+          "by": "Marcus",
+          "text": "I have one of those purple sensors on my porch. some afternoons it says 35 but the official site says 9 at the same time. one of them is wrong??"
+        },
+        {
+          "by": "Lena",
+          "text": "parent meeting is in march. would love something we can show by then."
+        }
+      ],
+      "interview": [],
+      "comments": [
+        {
+          "source_url": "https://amt.copernicus.org/articles/14/4617/2021/",
+          "by": "Marcus",
+          "text": "Is this why my sensor reads high on foggy mornings?"
+        },
+        {
+          "source_url": "https://amt.copernicus.org/articles/14/4617/2021/",
+          "by": "Alembic",
+          "text": "Likely part of it: the paper adds a humidity term to correct these sensors. That is my first question: correct with the EPA formula and check against the nearest AirNow monitor before we compare streets."
+        }
+      ]
+    },
+    {
+      "seed_id": "drafty-house-retrofit",
+      "title": "Make the Drafty 1950s House Cozy, in the Right Order",
+      "goal_text": "Make our drafty 1950s house warm all winter and cut the heating bill by a third, doing the work in the order that pays off.",
+      "visibility": "public",
+      "stage": "interview",
+      "direction": "a",
+      "locked": false,
+      "sources": [
+        {
+          "url": "https://www.energystar.gov/saveathome/seal_insulate",
+          "note": "ENERGY STAR's guide to choosing and ordering air sealing and insulation jobs, from small gaps to the attic."
+        },
+        {
+          "url": "https://www.energystar.gov/saveathome/seal_insulate/identify-problems-you-want-fix/diy-checks-inspections/insulation-r-values",
+          "note": "Recommended attic insulation by climate zone (R49 to R60 in most cold zones). It sets the attic target."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Blower_door",
+          "note": "The blower door test measures air leakage at 50 pascals. It gives the before and after number for the sealing work."
+        },
+        {
+          "url": "https://www.acca.org/standards/technical-manuals/manual-j",
+          "note": "ACCA Manual J, the standard room-by-room heat load calculation. The heat pump is sized from it, after the house is tighter."
+        },
+        {
+          "url": "https://www.epa.gov/asbestos/protect-your-family-asbestos-contaminated-vermiculite-insulation",
+          "note": "Old attics can hold vermiculite. EPA says do not disturb it, or use a trained professional. Check before any attic DIY."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Carbon_monoxide_detector",
+          "note": "CO alarms and the UL 2034 standard. A tighter house with a gas furnace gets alarms before the sealing starts."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Heating_degree_day",
+          "note": "Heating degree days measure how cold a winter was. The bill check is weather-adjusted, so a mild winter cannot fake a win."
+        }
+      ],
+      "details": [
+        {
+          "by": "Jamie",
+          "text": "upstairs bedroom is 58F in the morning. you can feel wind at the outlets on the north wall. gas bill was $310 in january"
+        },
+        {
+          "by": "Chris",
+          "text": "neighbor got a heat pump and loves it. our furnace is 24 years old. attic hatch is just a plywood square. should we do windows?? original single pane + storms"
+        },
+        {
+          "by": "Jamie",
+          "text": "utility site mentions a home energy assessment for $50?"
+        }
+      ],
+      "interview": [
+        {
+          "qid": "IQ-01",
+          "text": "What comes first?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "A home energy assessment with a blower door test"
+            },
+            {
+              "letter": "B",
+              "text": "Replace the windows"
+            },
+            {
+              "letter": "C",
+              "text": "Buy the heat pump now"
+            }
+          ],
+          "pick": "A",
+          "why": "The blower door number shows where the air leaks. It becomes the before-and-after check for every later step.",
+          "answer": "A. Booked for 9 Dec, $50.",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-02",
+          "text": "Attic or windows first?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Attic air sealing and insulation first; windows last"
+            },
+            {
+              "letter": "B",
+              "text": "Windows first"
+            },
+            {
+              "letter": "C",
+              "text": "Both at once"
+            }
+          ],
+          "pick": "A",
+          "why": "Attic sealing usually saves more per dollar than new windows, and your storm windows already help.",
+          "answer": "A. Chris still wants the windows looked at later.",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-03",
+          "text": "When do we size the new heating system?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "After sealing and insulation, from a Manual J load calculation"
+            },
+            {
+              "letter": "B",
+              "text": "Now, the same size as the old furnace"
+            },
+            {
+              "letter": "C",
+              "text": "Let the installer estimate from square footage"
+            }
+          ],
+          "pick": "A",
+          "why": "The heat load drops after the envelope work. Sizing to the old furnace often gives a unit that is too big.",
+          "answer": "A",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-04",
+          "text": "What is the budget for this winter?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Up to $3,000: assessment, sealing, attic"
+            },
+            {
+              "letter": "B",
+              "text": "Up to $8,000: add a heat pump for upstairs"
+            },
+            {
+              "letter": "C",
+              "text": "Up to $18,000: whole-house heat pump"
+            }
+          ],
+          "pick": "A",
+          "why": "Do the envelope this winter. It shrinks the heat pump you buy next.",
+          "answer": null,
+          "answer_letter": null,
+          "status": "open"
+        },
+        {
+          "qid": "IQ-05",
+          "text": "Who does the attic work?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "We air-seal on weekends; a pro blows in the insulation"
+            },
+            {
+              "letter": "B",
+              "text": "All pro"
+            },
+            {
+              "letter": "C",
+              "text": "All DIY"
+            }
+          ],
+          "pick": "A",
+          "why": "Sealing is cheap, slow work; blown insulation needs a machine. The assessor checks for vermiculite first.",
+          "answer": null,
+          "answer_letter": null,
+          "status": "open"
+        }
+      ],
+      "comments": [
+        {
+          "source_url": "https://www.acca.org/standards/technical-manuals/manual-j",
+          "by": "Chris",
+          "text": "The installer quoted a 4-ton heat pump from the old furnace label. Is that wrong?"
+        },
+        {
+          "source_url": "https://www.acca.org/standards/technical-manuals/manual-j",
+          "by": "Alembic",
+          "text": "Maybe not wrong, but early. Manual J sizes from the house's heat loss, and that drops after sealing. I asked about timing in IQ-03 (you picked A) and put a load calculation before any quote."
+        }
+      ]
+    },
+    {
+      "seed_id": "pirate-escape-room",
+      "title": "A Pop-Up Pirate Escape Room for the Spring Fair",
+      "goal_text": "Turn one classroom into a 15-minute pirate escape room for the school spring fair, run 12 teams in an afternoon, and reset it in 5 minutes.",
+      "visibility": "public",
+      "stage": "interview",
+      "direction": "a",
+      "locked": false,
+      "sources": [
+        {
+          "url": "https://grumpygamer.com/puzzle_dependency_charts",
+          "note": "Ron Gilbert's puzzle dependency charts, from Monkey Island: every puzzle and what it needs. The room is drawn this way, so no puzzle waits on a later one."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Escape_room",
+          "note": "The format, hints from a live game master, and a Safety section. Our door is never locked."
+        },
+        {
+          "url": "http://scottnicholson.com/pubs/erfacwhite.pdf",
+          "note": "Nicholson (2015): a survey of 175 escape room facilities on themes, room features and design patterns. Used for the hint and timing choices."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Caesar_cipher",
+          "note": "A shift cipher that kids can solve with a paper wheel. It is one of the two puzzle tracks."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Pigpen_cipher",
+          "note": "Letters as grid symbols, so it looks like a pirate code. The ship's log puzzle uses it."
+        }
+      ],
+      "details": [
+        {
+          "by": "Tess",
+          "text": "I have 5 padlocks from a garage sale (3 number, 2 letter), a UV flashlight pen, a toy treasure chest. pirates? space station? kids are 8-11. we get room 14."
+        },
+        {
+          "by": "Omar",
+          "text": "fair runs 1-5 pm. parents will want to play too. NOTHING that actually locks kids in."
+        },
+        {
+          "by": "Tess",
+          "text": "idea: torn map pieces, you put it together and the X shows which lock??"
+        }
+      ],
+      "interview": [
+        {
+          "qid": "IQ-01",
+          "text": "Which theme?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Pirate ship"
+            },
+            {
+              "letter": "B",
+              "text": "Space station"
+            },
+            {
+              "letter": "C",
+              "text": "Museum heist"
+            }
+          ],
+          "pick": "A",
+          "why": "The padlocks, chest and UV pen already fit, and costumes cost almost nothing.",
+          "answer": "A",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-02",
+          "text": "How long is one game?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "15-minute game + 5-minute reset: 12 teams in 4 hours"
+            },
+            {
+              "letter": "B",
+              "text": "20-minute game + 10-minute reset: 8 teams"
+            },
+            {
+              "letter": "C",
+              "text": "30-minute game + 10-minute reset: 6 teams"
+            }
+          ],
+          "pick": "B",
+          "why": "Kids aged 8 to 11 need time, and a 5-lock reset takes about 8 minutes until you drill it.",
+          "answer": "A. The fair wants 12 teams, so cut a puzzle.",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-03",
+          "text": "How does the game end?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "The chest opens: treasure stickers and a photo prop"
+            },
+            {
+              "letter": "B",
+              "text": "A last locked door"
+            },
+            {
+              "letter": "C",
+              "text": "A time on a scoreboard"
+            }
+          ],
+          "pick": "A",
+          "why": "No one is ever locked in, and the payoff is inside the chest.",
+          "answer": "A",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-04",
+          "text": "How do teams get hints?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "A volunteer 'parrot' in the room gives up to 3 hints"
+            },
+            {
+              "letter": "B",
+              "text": "Hint cards in sealed envelopes"
+            },
+            {
+              "letter": "C",
+              "text": "No hints"
+            }
+          ],
+          "pick": "A",
+          "why": "Kids stall fast, and a live game master keeps a 15-minute game moving.",
+          "answer": null,
+          "answer_letter": null,
+          "status": "open"
+        },
+        {
+          "qid": "IQ-05",
+          "text": "Who playtests, and when?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Two adult teams and one kid team, a week before"
+            },
+            {
+              "letter": "B",
+              "text": "One adult run the night before"
+            }
+          ],
+          "pick": "A",
+          "why": "Adults find the dead ends; kids show the real timing.",
+          "answer": null,
+          "answer_letter": null,
+          "status": "open"
+        }
+      ],
+      "comments": [
+        {
+          "source_url": "https://grumpygamer.com/puzzle_dependency_charts",
+          "by": "Omar",
+          "text": "Love this. Can the chart check that the map puzzle doesn't need the UV pen first?"
+        },
+        {
+          "source_url": "https://grumpygamer.com/puzzle_dependency_charts",
+          "by": "Alembic",
+          "text": "Yes. In the first chart the UV clue needed the map's X, so 6 kids queued on one puzzle. I split it into two tracks (map and cipher) that meet at the chest, and cut one puzzle to fit your 15-minute answer on IQ-02."
+        }
+      ]
+    },
+    {
+      "seed_id": "coffee-cart-launch",
+      "title": "From Home Espresso to a Saturday Market Cart",
+      "goal_text": "Open a one-person espresso cart at the Saturday farmers market by 1 May 2027, and cover each market day's costs from day three.",
+      "visibility": "public",
+      "stage": "flux",
+      "direction": "b",
+      "locked": false,
+      "sources": [
+        {
+          "url": "https://www.sba.gov/business-guide/plan-your-business/calculate-your-startup-costs",
+          "note": "The SBA's startup-cost guide, with a break-even prompt. The cost sheet uses its layout."
+        },
+        {
+          "url": "https://www.sba.gov/business-guide/launch-your-business/apply-licenses-permits",
+          "note": "Added late. Licenses and permits 'vary based on your business activities, location, and government rules', so the first node asks the county."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Food_truck",
+          "note": "Mobile food sellers face 'a variety of permits' and a health code, and equipment and fuel are a large part of the overhead."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Danger_zone_(food_safety)",
+          "note": "Milk is the risk on a cart: keep it out of 40 to 140F. The cold box and its thermometer check come from here."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Espresso_machine",
+          "note": "Added late. It explains pump-driven machines (an electric pump) and lever, or piston-driven, machines (pressure by hand). The power question turned on this source."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Break-even_(economics)",
+          "note": "The break-even point: revenue equals fixed plus variable costs. 'Break even' became a test for each market day."
+        },
+        {
+          "url": "https://sca.coffee/research/coffee-standards",
+          "note": "Specialty Coffee Association standards for brewing and equipment. The dial-in node checks the shot recipe against them."
+        }
+      ],
+      "details": [
+        {
+          "by": "Maya",
+          "text": "dream: little espresso cart at the saturday market. I make good flat whites at home (decent machine + good grinder). no idea about permits. market season starts in may."
+        },
+        {
+          "by": "Jordan",
+          "text": "I sold jam there 2 summers. stall fee is ~$45/day. they want insurance + a health permit for anything you pour."
+        },
+        {
+          "by": "Maya",
+          "text": "budget maybe $12k? cargo bike??? or a little trailer"
+        }
+      ],
+      "interview": [
+        {
+          "qid": "IQ-01",
+          "text": "What sells on day one?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Espresso drinks only: six items"
+            },
+            {
+              "letter": "B",
+              "text": "Espresso, drip coffee and bakery pastries"
+            },
+            {
+              "letter": "C",
+              "text": "Pour-over only, no machine"
+            }
+          ],
+          "pick": "A",
+          "why": "A short menu keeps the line moving and the cost sheet simple. Add pastries after market 4.",
+          "answer": "A. Six drinks, oat milk as an option.",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-02",
+          "text": "Where will you wash up, fill water and keep milk between markets?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "A licensed commissary kitchen, rented by the hour"
+            },
+            {
+              "letter": "B",
+              "text": "My home kitchen"
+            },
+            {
+              "letter": "C",
+              "text": "The market's shared kitchen, if it has one"
+            }
+          ],
+          "pick": "A",
+          "why": "Many counties base mobile food carts at a commissary. Confirm with the county before you buy anything.",
+          "answer": "A. Found one 10 minutes away at $25 an hour.",
+          "answer_letter": "A",
+          "status": "answered",
+          "history": [
+            {
+              "rev": 1,
+              "text_before": "Where do you prep and clean? A: Home kitchen. B: Rented kitchen.",
+              "answer_before": "A: Home kitchen",
+              "why_changed": "Maya added the SBA licenses page late. It says requirements vary by location and government rules, so the agent added the commissary option and asked again. Maya called the county and answered A.",
+              "by_source_url": "https://www.sba.gov/business-guide/launch-your-business/apply-licenses-permits"
+            }
+          ]
+        },
+        {
+          "qid": "IQ-03",
+          "text": "The market bans generators. How will the cart make hot water and steam?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "A battery power station (about 6 kWh) with a one-group pump machine"
+            },
+            {
+              "letter": "B",
+              "text": "A lever machine, with a propane kettle for hot water"
+            },
+            {
+              "letter": "C",
+              "text": "Ask the market for its one shore-power hookup"
+            }
+          ],
+          "pick": "A",
+          "why": "It keeps drink speed and quality, and a 4-hour battery test will prove the size. B is cheaper but slower per drink.",
+          "answer": null,
+          "answer_letter": null,
+          "status": "reopened",
+          "history": [
+            {
+              "rev": 1,
+              "text_before": "How does the cart get power? A: Gas inverter generator. B: Battery power station. C: Lever machine.",
+              "answer_before": "A: Gas inverter generator",
+              "why_changed": "Jordan commented on the espresso machine source: the market banned generators last season because of noise. The old answer no longer works, so the agent reopened the question.",
+              "by_source_url": "https://en.wikipedia.org/wiki/Espresso_machine"
+            }
+          ]
+        },
+        {
+          "qid": "IQ-04",
+          "text": "What does 'break even' mean to you?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Each market day covers its own costs: stall fee, milk, beans, cups, commissary hours"
+            },
+            {
+              "letter": "B",
+              "text": "The cart and machine pay back within one season"
+            },
+            {
+              "letter": "C",
+              "text": "Each day also pays me $20 an hour"
+            }
+          ],
+          "pick": "A",
+          "why": "It is a test you can check after every market. B becomes the season goal.",
+          "answer": "A first. B by October.",
+          "answer_letter": "A",
+          "status": "answered"
+        }
+      ],
+      "comments": [
+        {
+          "source_url": "https://en.wikipedia.org/wiki/Espresso_machine",
+          "by": "Jordan",
+          "text": "Heads up: the market banned generators last season (noise complaints). Most carts there run on batteries now."
+        },
+        {
+          "source_url": "https://en.wikipedia.org/wiki/Espresso_machine",
+          "by": "Alembic",
+          "text": "Thanks, folded. This reopens IQ-03: your answer was a gas generator. New options: a battery station sized for 4 hours, or a lever machine. The cost sheet gets a battery line, and the plan gets a 4-hour battery test."
+        },
+        {
+          "source_url": "https://www.sba.gov/business-guide/launch-your-business/apply-licenses-permits",
+          "by": "Maya",
+          "text": "Called the county: carts must work from a commissary. Picked A on IQ-02."
+        }
+      ]
+    },
+    {
+      "seed_id": "ev-five-parks",
+      "title": "Five National Parks, One EV, Two Kids",
+      "goal_text": "Drive a 14-night loop of Zion, Bryce Canyon, Capitol Reef, Canyonlands and Arches in our EV next summer, with every bed, charge and park entry sorted before we leave.",
+      "visibility": "public",
+      "stage": "flux",
+      "direction": "b",
+      "locked": false,
+      "sources": [
+        {
+          "url": "https://www.visitutah.com/places-to-go/most-visited-parks/the-mighty-5",
+          "note": "Utah's tourism page for the five parks and the towns near them. The loop order starts here."
+        },
+        {
+          "url": "https://www.nps.gov/planyourvisit/passes.htm",
+          "note": "The America the Beautiful annual pass ($80) covers entrance fees at all five parks: one purchase instead of five."
+        },
+        {
+          "url": "https://www.nps.gov/zion/index.htm",
+          "note": "Each park's NPS page lists current alerts, fees and any reservation rules. The park rules node reads all five, Zion first."
+        },
+        {
+          "url": "https://www.nps.gov/kids/become-a-junior-ranger.htm",
+          "note": "Free Junior Ranger activity booklets and badges. They turn each park day into a mission for the kids."
+        },
+        {
+          "url": "https://afdc.energy.gov/stations",
+          "note": "The US DOE station locator, with 'Map a Route'. Every leg's charge stop comes from here."
+        },
+        {
+          "url": "https://www.fueleconomy.gov/feg/driveHabits.jsp",
+          "note": "Added late. A roof-top cargo box can cut efficiency 6 to 17% on the highway and 10 to 25% at Interstate speeds. This source reopened the range question."
+        },
+        {
+          "url": "https://www.airnow.gov/",
+          "note": "Official air quality and the Fire and Smoke Map. A comment about late-summer smoke here moved the trip to June."
+        }
+      ],
+      "details": [
+        {
+          "by": "Riley",
+          "text": "kids are 7 and 10. car does ~240 mi on a good day. arches + bryce for sure. august bc of camp schedules?? hate driving more than 4 hrs a day with kids"
+        },
+        {
+          "by": "Dana",
+          "text": "we'll have the roof box for the camping stuff. I want 2 nights in a tent minimum. budget ~ $5k all in"
+        }
+      ],
+      "interview": [
+        {
+          "qid": "IQ-01",
+          "text": "When do we go?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Early June: long days, cooler, before the late-summer smoke"
+            },
+            {
+              "letter": "B",
+              "text": "Late June"
+            },
+            {
+              "letter": "C",
+              "text": "Keep August"
+            }
+          ],
+          "pick": "A",
+          "why": "June avoids the worst heat and the late-summer smoke, and the days are the longest of the year.",
+          "answer": "A. First two weeks of June; camp moves to July.",
+          "answer_letter": "A",
+          "status": "answered",
+          "history": [
+            {
+              "rev": 1,
+              "text_before": "When do we go? A: Late July. B: August. C: Early June.",
+              "answer_before": "B: August",
+              "why_changed": "Dana commented on the AirNow source that smoke hid the views for a week last August. The agent asked again with June first, and Riley and Dana answered A.",
+              "by_source_url": "https://www.airnow.gov/"
+            }
+          ]
+        },
+        {
+          "qid": "IQ-02",
+          "text": "How long do we drive each day?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "3 hours or less, with a charge stop at lunch or a playground"
+            },
+            {
+              "letter": "B",
+              "text": "Long drive days, for more full park days"
+            },
+            {
+              "letter": "C",
+              "text": "A mix"
+            }
+          ],
+          "pick": "A",
+          "why": "With a 7- and a 10-year-old, charge stops double as breaks, and a 3-hour cap keeps most legs inside one charge.",
+          "answer": "A",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-03",
+          "text": "Where do we sleep?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Every night at lodging with a car charger"
+            },
+            {
+              "letter": "B",
+              "text": "Campgrounds, and fast-charge in the mornings"
+            },
+            {
+              "letter": "C",
+              "text": "Mix: 2 campground nights, the rest with a charger"
+            }
+          ],
+          "pick": "A",
+          "why": "Waking up with a full battery removes most of the range risk.",
+          "answer": "C. The kids want to camp, so we camp twice.",
+          "answer_letter": "C",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-04",
+          "text": "With the roof box, the Capitol Reef to Moab leg arrives under 20%. What do we change?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Charge to 100% the night before that leg"
+            },
+            {
+              "letter": "B",
+              "text": "Add a fast-charge stop on the way (about +45 minutes)"
+            },
+            {
+              "letter": "C",
+              "text": "Leave the roof box home and ship the camping gear ahead"
+            }
+          ],
+          "pick": "B",
+          "why": "A planned stop keeps the 20% arrival rule without a 100% charge. C saves the most range but needs a gear plan.",
+          "answer": null,
+          "answer_letter": null,
+          "status": "reopened",
+          "history": [
+            {
+              "rev": 1,
+              "text_before": "Is the Capitol Reef to Moab leg within range? A: Yes, no stop. B: Add a stop.",
+              "answer_before": "A: Yes, no stop",
+              "why_changed": "Dana added the fueleconomy.gov page late: a roof box cuts highway efficiency 6 to 17%. At 240 miles x 0.83, the 160-mile leg arrives near 16%, under the 20% rule, so the agent reopened the question.",
+              "by_source_url": "https://www.fueleconomy.gov/feg/driveHabits.jsp"
+            }
+          ]
+        }
+      ],
+      "comments": [
+        {
+          "source_url": "https://www.airnow.gov/",
+          "by": "Dana",
+          "text": "Last August the smoke hid the views for a week down there. Can we not do August?"
+        },
+        {
+          "source_url": "https://www.airnow.gov/",
+          "by": "Alembic",
+          "text": "Folded. IQ-01 asked again with June first: longer days, less heat, and ahead of most of the smoke season. You answered A (early June). Each day now starts with an AirNow check."
+        },
+        {
+          "source_url": "https://www.fueleconomy.gov/feg/driveHabits.jsp",
+          "by": "Alembic",
+          "text": "Range check with the box: 240 mi x 0.83 = about 199 mi. The 160-mile Capitol Reef to Moab leg would arrive near 16%, under our 20% rule. IQ-04 is reopened until you pick a fix."
+        }
+      ]
+    },
+    {
+      "seed_id": "family-photo-rescue",
+      "title": "Rescue 20 Years of Family Photos",
+      "goal_text": "Pull every family photo off four old phones, two dead laptops, a cloud account and a shoebox of prints into one deduplicated, backed-up library the whole family can browse.",
+      "visibility": "public",
+      "stage": "map",
+      "direction": "a",
+      "locked": false,
+      "sources": [
+        {
+          "url": "https://www.digitalpreservation.gov/personalarchiving/photos.html",
+          "note": "Library of Congress advice: pick what matters, name and describe it, and make at least two copies in different places."
+        },
+        {
+          "url": "https://www.backblaze.com/blog/the-3-2-1-backup-strategy/",
+          "note": "Three copies, two kinds of media, one off-site. This is the shape of the Protect stage."
+        },
+        {
+          "url": "https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html",
+          "note": "GNU ddrescue copies a failing drive to an image, skips bad areas and returns to them later. The clicking drive gets one careful pass; then we work from the image."
+        },
+        {
+          "url": "https://exiftool.org/",
+          "note": "Reads and writes photo metadata, with a date/time shift tool. Scans get the print's real date, not the scan date."
+        },
+        {
+          "url": "https://github.com/immich-app/immich",
+          "note": "A self-hosted photo and video library with albums, shared albums and face search. The family library runs on an old mini PC."
+        },
+        {
+          "url": "https://rclone.org/",
+          "note": "Syncs to cloud storage, and 'rclone check' compares both sides. The off-site copy is checked, not assumed."
+        }
+      ],
+      "details": [
+        {
+          "by": "Alex",
+          "text": "phones: my old Pixel, Mom's old iPhone, 2 random androids from the junk drawer. laptop 1 won't boot (clicking!!), laptop 2 boots but the screen is dead. cloud has like 30k items?? shoebox = maybe 600 prints"
+        },
+        {
+          "by": "Robin",
+          "text": "I have the wedding DVD and a USB stick from 2009 somewhere. Grandma wants the lake house photos on her iPad."
+        },
+        {
+          "by": "Alex",
+          "text": "half the scans I did say 2014 because that's when I scanned them lol"
+        }
+      ],
+      "interview": [
+        {
+          "qid": "IQ-01",
+          "text": "What happens first to the clicking laptop drive?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Image it once with ddrescue, then work only from the image"
+            },
+            {
+              "letter": "B",
+              "text": "Plug it in and copy the photo folder"
+            },
+            {
+              "letter": "C",
+              "text": "Send it to a recovery service now"
+            }
+          ],
+          "pick": "A",
+          "why": "A failing drive may survive only a few reads, so one careful image becomes the copy you work from. Choose C if ddrescue stalls.",
+          "answer": "A",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-02",
+          "text": "Where does the master library live?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Immich on the old mini PC at home, plus an off-site copy"
+            },
+            {
+              "letter": "B",
+              "text": "Only in the cloud account"
+            },
+            {
+              "letter": "C",
+              "text": "An external drive in a drawer"
+            }
+          ],
+          "pick": "A",
+          "why": "You own the files, Grandma gets a shared album link, and the off-site copy completes 3-2-1.",
+          "answer": "A. The mini PC is under the TV.",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-03",
+          "text": "How do we handle duplicates?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Delete exact duplicates (same hash) by script; flag near-duplicates for a person"
+            },
+            {
+              "letter": "B",
+              "text": "Keep everything"
+            },
+            {
+              "letter": "C",
+              "text": "Delete by file name"
+            }
+          ],
+          "pick": "A",
+          "why": "Same-hash copies are safe to remove by script; resized or edited copies need eyes.",
+          "answer": "A",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-04",
+          "text": "What date does a scanned print get?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "The best known date (back of the print or the envelope), written with ExifTool; decade only if unknown"
+            },
+            {
+              "letter": "B",
+              "text": "Keep the scan date"
+            },
+            {
+              "letter": "C",
+              "text": "Sort into decade folders only"
+            }
+          ],
+          "pick": "A",
+          "why": "The timeline is the point, and folders do not travel with the files.",
+          "answer": "A. Robin will do the envelopes.",
+          "answer_letter": "A",
+          "status": "answered"
+        }
+      ],
+      "comments": [
+        {
+          "source_url": "https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html",
+          "by": "Robin",
+          "text": "The clicking drive is 500 GB. How long will this take?"
+        },
+        {
+          "source_url": "https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html",
+          "by": "Alembic",
+          "text": "Hours to days, depending on the damage. The first pass skips bad areas; later passes retry them. I changed the node's check: done at 99.9% rescued, or when 3 passes add nothing new."
+        },
+        {
+          "source_url": "https://github.com/immich-app/immich",
+          "by": "Alex",
+          "text": "Immich is up on the mini PC and the admin login works. Marked the server node done."
+        }
+      ],
+      "plan": {
+        "text": "Gather everything first, and image the failing drive before anything else reads it. Then make one clean set: exact duplicates removed by hash, near-duplicates reviewed, scan dates fixed. Then the family library in Immich, and a 3-2-1 backup proven by a restore drill, not assumed.",
+        "graph": {
+          "nodes": [
+            {
+              "id": "inventory",
+              "label": "Inventory every source",
+              "done": true,
+              "check": "inventory.csv has 10 rows (4 phones, 2 laptops, cloud, DVD, USB stick, shoebox), each with a file count and size",
+              "sources": [
+                "https://www.digitalpreservation.gov/personalarchiving/photos.html"
+              ],
+              "group": "Gather"
+            },
+            {
+              "id": "image-drive",
+              "label": "Image the clicking drive with ddrescue",
+              "done": true,
+              "check": "ddrescue log shows 99.9% rescued, or 3 passes with nothing new; image checksum recorded",
+              "sources": [
+                "https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html"
+              ],
+              "group": "Gather"
+            },
+            {
+              "id": "laptop-2",
+              "label": "Copy laptop 2's drive",
+              "done": true,
+              "check": "Drive read over a USB adapter; files copied = files on the drive",
+              "sources": [],
+              "group": "Gather"
+            },
+            {
+              "id": "phones",
+              "label": "Export the four phones",
+              "done": true,
+              "check": "For each phone, files copied = photos and videos the phone shows",
+              "sources": [],
+              "group": "Gather"
+            },
+            {
+              "id": "cloud",
+              "label": "Export the cloud account",
+              "done": false,
+              "check": "Export downloaded; item count within 1% of the count the account shows",
+              "sources": [],
+              "group": "Gather"
+            },
+            {
+              "id": "odds",
+              "label": "DVD and USB stick",
+              "done": false,
+              "check": "Both copied; file counts added to inventory.csv",
+              "sources": [],
+              "group": "Gather"
+            },
+            {
+              "id": "scans",
+              "label": "Scan the shoebox",
+              "done": false,
+              "check": "Scans at 600 dpi; scan count = print count (about 600)",
+              "sources": [
+                "https://www.digitalpreservation.gov/personalarchiving/photos.html"
+              ],
+              "group": "Gather"
+            },
+            {
+              "id": "staging",
+              "label": "One staging set; originals read-only",
+              "done": false,
+              "check": "Originals on a write-protected drive; staging file count = sum of the inventory counts",
+              "sources": [
+                "https://www.digitalpreservation.gov/personalarchiving/photos.html"
+              ],
+              "group": "Clean"
+            },
+            {
+              "id": "dedupe",
+              "label": "Remove exact duplicates",
+              "done": false,
+              "check": "Hash report: 0 duplicate hashes left; number removed logged",
+              "sources": [],
+              "group": "Clean"
+            },
+            {
+              "id": "near-dupes",
+              "label": "Review near-duplicates",
+              "done": false,
+              "check": "Review queue at 0, with each decision logged",
+              "sources": [],
+              "group": "Clean"
+            },
+            {
+              "id": "dates",
+              "label": "Fix dates on scans and odd files",
+              "done": false,
+              "check": "ExifTool report: 0 files dated after their import date; every scan has a date or a decade tag",
+              "sources": [
+                "https://exiftool.org/"
+              ],
+              "group": "Clean"
+            },
+            {
+              "id": "server",
+              "label": "Immich running on the mini PC",
+              "done": true,
+              "check": "Immich web page loads at home and the admin login works (screenshot)",
+              "sources": [
+                "https://github.com/immich-app/immich"
+              ],
+              "group": "Library"
+            },
+            {
+              "id": "import",
+              "label": "Import the clean set",
+              "done": false,
+              "check": "Immich asset count = clean file count",
+              "sources": [
+                "https://github.com/immich-app/immich"
+              ],
+              "group": "Library"
+            },
+            {
+              "id": "faces",
+              "label": "Name the family faces",
+              "done": false,
+              "check": "12 people named; a 20-photo spot check scores 18 of 20 or better",
+              "sources": [
+                "https://github.com/immich-app/immich"
+              ],
+              "group": "Library"
+            },
+            {
+              "id": "share",
+              "label": "Share the lake house album",
+              "done": false,
+              "check": "Grandma opens the album link on her iPad and favourites 3 photos",
+              "sources": [
+                "https://github.com/immich-app/immich"
+              ],
+              "group": "Library"
+            },
+            {
+              "id": "second-copy",
+              "label": "Second copy on another drive",
+              "done": false,
+              "check": "Nightly copy job log: 7 successful nights in a row",
+              "sources": [
+                "https://www.backblaze.com/blog/the-3-2-1-backup-strategy/"
+              ],
+              "group": "Protect"
+            },
+            {
+              "id": "offsite",
+              "label": "Off-site copy",
+              "done": false,
+              "check": "'rclone check' reports 0 differences between home and off-site",
+              "sources": [
+                "https://rclone.org/",
+                "https://www.backblaze.com/blog/the-3-2-1-backup-strategy/"
+              ],
+              "group": "Protect"
+            },
+            {
+              "id": "restore-drill",
+              "label": "Restore drill",
+              "done": false,
+              "check": "50 random files restored from off-site; 50 of 50 checksums match",
+              "sources": [
+                "https://rclone.org/"
+              ],
+              "group": "Protect"
+            },
+            {
+              "id": "yearly",
+              "label": "Next drill on the calendar",
+              "done": false,
+              "check": "Calendar event for next year's restore drill exists",
+              "sources": [],
+              "group": "Protect"
+            }
+          ],
+          "edges": [
+            {
+              "source": "inventory",
+              "target": "image-drive"
+            },
+            {
+              "source": "inventory",
+              "target": "laptop-2"
+            },
+            {
+              "source": "inventory",
+              "target": "phones"
+            },
+            {
+              "source": "inventory",
+              "target": "cloud"
+            },
+            {
+              "source": "inventory",
+              "target": "odds"
+            },
+            {
+              "source": "inventory",
+              "target": "scans"
+            },
+            {
+              "source": "image-drive",
+              "target": "staging"
+            },
+            {
+              "source": "laptop-2",
+              "target": "staging"
+            },
+            {
+              "source": "phones",
+              "target": "staging"
+            },
+            {
+              "source": "cloud",
+              "target": "staging"
+            },
+            {
+              "source": "odds",
+              "target": "staging"
+            },
+            {
+              "source": "scans",
+              "target": "staging"
+            },
+            {
+              "source": "staging",
+              "target": "dedupe"
+            },
+            {
+              "source": "dedupe",
+              "target": "near-dupes"
+            },
+            {
+              "source": "staging",
+              "target": "dates"
+            },
+            {
+              "source": "dedupe",
+              "target": "import"
+            },
+            {
+              "source": "near-dupes",
+              "target": "import"
+            },
+            {
+              "source": "dates",
+              "target": "import"
+            },
+            {
+              "source": "server",
+              "target": "import"
+            },
+            {
+              "source": "import",
+              "target": "faces"
+            },
+            {
+              "source": "import",
+              "target": "share"
+            },
+            {
+              "source": "import",
+              "target": "second-copy"
+            },
+            {
+              "source": "import",
+              "target": "offsite"
+            },
+            {
+              "source": "offsite",
+              "target": "restore-drill"
+            },
+            {
+              "source": "second-copy",
+              "target": "restore-drill"
+            },
+            {
+              "source": "restore-drill",
+              "target": "yearly"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "seed_id": "oss-cli-launch",
+      "title": "Open-Source My Weekend CLI, Find 10 Contributors",
+      "goal_text": "Make my private command-line tool public and merge pull requests from 10 people other than me within 90 days.",
+      "visibility": "public",
+      "stage": "map",
+      "direction": "b",
+      "locked": false,
+      "sources": [
+        {
+          "url": "https://opensource.guide/starting-a-project/",
+          "note": "The Open Source Guides on launching: license, README, contributing guide, code of conduct. The first stage's checklist."
+        },
+        {
+          "url": "https://opensource.guide/building-community/",
+          "note": "How to welcome newcomers: a CONTRIBUTING file, up-to-date issues, and labelled good first issues."
+        },
+        {
+          "url": "https://choosealicense.com/",
+          "note": "'I want it simple and permissive': the MIT License. The license question cites it."
+        },
+        {
+          "url": "https://semver.org/",
+          "note": "Version 0.y.z is for initial development, and 1.0.0 defines the public API. That decides when to call it 1.0."
+        },
+        {
+          "url": "https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/encouraging-helpful-contributions-to-your-project-with-labels",
+          "note": "Apply the good first issue label so new people can find a way in. It drives the good first issues node."
+        },
+        {
+          "url": "https://clig.dev/",
+          "note": "Command Line Interface Guidelines for help text, errors and flags. A tool that is pleasant to use gets more contributors."
+        },
+        {
+          "url": "https://www.contributor-covenant.org/",
+          "note": "The most widely adopted open source code of conduct. The code of conduct node uses it."
+        }
+      ],
+      "details": [
+        {
+          "by": "Kai",
+          "text": "~1,800 lines of Go. tests only cover the parser. there's a hardcoded path to my home dir somewhere. README is literally 'usage: ...'. I want people to actually contribute, not just star it"
+        },
+        {
+          "by": "Noor",
+          "text": "check the whole git history for keys before you flip it public. and pick a license BEFORE anyone forks it"
+        }
+      ],
+      "interview": [
+        {
+          "qid": "IQ-01",
+          "text": "Which license fits your goal?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "MIT: short and permissive"
+            },
+            {
+              "letter": "B",
+              "text": "Apache-2.0: permissive, with an explicit patent grant"
+            },
+            {
+              "letter": "C",
+              "text": "GPL-3.0: changes must stay open"
+            }
+          ],
+          "pick": "A",
+          "why": "For drive-by contributors on a small tool, short and permissive is the common choice. Pick B if a patent grant matters to you.",
+          "answer": "A",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-02",
+          "text": "Who is the first contributor you design for?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "A user who hit a bug and wants to fix it in an hour"
+            },
+            {
+              "letter": "B",
+              "text": "A Go developer looking for a project to join"
+            },
+            {
+              "letter": "C",
+              "text": "Companies that might adopt it"
+            }
+          ],
+          "pick": "A",
+          "why": "Most first pull requests are small fixes from users, so a 5-minute setup and small labelled issues matter most.",
+          "answer": "A",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-03",
+          "text": "How do the first users find it?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "One launch post in two places where the problem lives, plus a demo GIF in the README"
+            },
+            {
+              "letter": "B",
+              "text": "Post everywhere on day one"
+            },
+            {
+              "letter": "C",
+              "text": "Wait for search traffic"
+            }
+          ],
+          "pick": "A",
+          "why": "Two good posts you can follow up on beat ten that you cannot.",
+          "answer": "A. Two forums I already read.",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-04",
+          "text": "When is it 1.0.0?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Ship 0.1.0 now; 1.0.0 when the flags have not changed for 30 days"
+            },
+            {
+              "letter": "B",
+              "text": "Call it 1.0.0 at launch"
+            }
+          ],
+          "pick": "A",
+          "why": "Semantic Versioning says 0.y.z means anything may change; 1.0.0 is a promise about the flags.",
+          "answer": "A",
+          "answer_letter": "A",
+          "status": "answered"
+        }
+      ],
+      "comments": [
+        {
+          "source_url": "https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/encouraging-helpful-contributions-to-your-project-with-labels",
+          "by": "Noor",
+          "text": "10 good first issues sounds like a lot for an 1,800-line tool."
+        },
+        {
+          "source_url": "https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/encouraging-helpful-contributions-to-your-project-with-labels",
+          "by": "Alembic",
+          "text": "Fair. I lowered it to 6 issues that each name the file to touch, plus a short 'help wanted' list. The node's check changed from 10 to 6."
+        }
+      ],
+      "plan": {
+        "text": "Make it safe to open (history scan, license, code of conduct), easy to use (README with a demo, help text, CI, a 0.1.0 release) and easy to contribute (5-minute setup, 6 good first issues, review within 48 hours). Then go public and find people. Done means 10 people other than Kai with a merged pull request.",
+        "graph": {
+          "nodes": [
+            {
+              "id": "secrets-scan",
+              "label": "Scan the whole git history for keys",
+              "done": true,
+              "check": "Scanner run on every commit reports 0 findings, or each finding is rotated and removed",
+              "sources": [
+                "https://opensource.guide/starting-a-project/"
+              ],
+              "group": "Safe to open"
+            },
+            {
+              "id": "home-path",
+              "label": "Remove the hardcoded home path",
+              "done": true,
+              "check": "grep for the old path returns 0 hits; tests pass",
+              "sources": [],
+              "group": "Safe to open"
+            },
+            {
+              "id": "license",
+              "label": "Add the license",
+              "done": true,
+              "check": "LICENSE file in the repo root; GitHub shows 'MIT License'",
+              "sources": [
+                "https://choosealicense.com/"
+              ],
+              "group": "Safe to open"
+            },
+            {
+              "id": "coc",
+              "label": "Code of conduct",
+              "done": true,
+              "check": "CODE_OF_CONDUCT.md from the Contributor Covenant, with a working contact address",
+              "sources": [
+                "https://www.contributor-covenant.org/"
+              ],
+              "group": "Safe to open"
+            },
+            {
+              "id": "cli-polish",
+              "label": "Help text and errors per the CLI guidelines",
+              "done": false,
+              "check": "--help on every command; 10 error messages rewritten; snapshot tests pass",
+              "sources": [
+                "https://clig.dev/"
+              ],
+              "group": "Easy to use"
+            },
+            {
+              "id": "tests",
+              "label": "Tests beyond the parser",
+              "done": false,
+              "check": "Coverage 60% or more and the test run is green",
+              "sources": [],
+              "group": "Easy to use"
+            },
+            {
+              "id": "ci",
+              "label": "CI on every pull request",
+              "done": true,
+              "check": "CI runs on pull requests and the badge is green on main",
+              "sources": [],
+              "group": "Easy to use"
+            },
+            {
+              "id": "readme",
+              "label": "README with a 30-second demo",
+              "done": false,
+              "check": "README has install steps, a GIF and 3 examples; Noor installs from it in under 5 minutes (timed)",
+              "sources": [
+                "https://opensource.guide/starting-a-project/"
+              ],
+              "group": "Easy to use"
+            },
+            {
+              "id": "release",
+              "label": "0.1.0 release",
+              "done": false,
+              "check": "GitHub release v0.1.0 with binaries for 3 OSes; the install works on a clean VM",
+              "sources": [
+                "https://semver.org/"
+              ],
+              "group": "Easy to use"
+            },
+            {
+              "id": "contributing",
+              "label": "CONTRIBUTING.md with a 5-minute setup",
+              "done": false,
+              "check": "A first-timer clones, builds and runs the tests in 5 minutes or less (timed)",
+              "sources": [
+                "https://opensource.guide/building-community/"
+              ],
+              "group": "Easy to contribute"
+            },
+            {
+              "id": "good-first",
+              "label": "6 good first issues",
+              "done": false,
+              "check": "6 open issues labelled good first issue, each naming the file to touch",
+              "sources": [
+                "https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/encouraging-helpful-contributions-to-your-project-with-labels"
+              ],
+              "group": "Easy to contribute"
+            },
+            {
+              "id": "templates",
+              "label": "Issue and pull request templates",
+              "done": false,
+              "check": ".github templates exist; a test pull request shows the template",
+              "sources": [],
+              "group": "Easy to contribute"
+            },
+            {
+              "id": "review-48h",
+              "label": "Review within 48 hours",
+              "done": false,
+              "check": "Median first response 48 hours or less over the first 20 pull requests (GitHub API)",
+              "sources": [
+                "https://opensource.guide/building-community/"
+              ],
+              "group": "Easy to contribute"
+            },
+            {
+              "id": "go-public",
+              "label": "Make the repo public",
+              "done": false,
+              "check": "Repo is public; 0 secret-scanning alerts after 24 hours",
+              "sources": [],
+              "group": "Find people"
+            },
+            {
+              "id": "launch",
+              "label": "Launch posts in two places",
+              "done": false,
+              "check": "2 post links saved; the repo traffic graph shows visitors",
+              "sources": [
+                "https://opensource.guide/starting-a-project/"
+              ],
+              "group": "Find people"
+            },
+            {
+              "id": "ten",
+              "label": "10 outside contributors merged",
+              "done": false,
+              "check": "Contributors list shows 10 people other than Kai with a merged pull request",
+              "sources": [
+                "https://opensource.guide/building-community/"
+              ],
+              "group": "Find people"
+            },
+            {
+              "id": "v1",
+              "label": "1.0.0",
+              "done": false,
+              "check": "Flags unchanged for 30 days; v1.0.0 tag and release notes",
+              "sources": [
+                "https://semver.org/"
+              ],
+              "group": "Find people"
+            }
+          ],
+          "edges": [
+            {
+              "source": "home-path",
+              "target": "tests"
+            },
+            {
+              "source": "cli-polish",
+              "target": "readme"
+            },
+            {
+              "source": "ci",
+              "target": "release"
+            },
+            {
+              "source": "tests",
+              "target": "release"
+            },
+            {
+              "source": "license",
+              "target": "release"
+            },
+            {
+              "source": "ci",
+              "target": "contributing"
+            },
+            {
+              "source": "contributing",
+              "target": "good-first"
+            },
+            {
+              "source": "contributing",
+              "target": "templates"
+            },
+            {
+              "source": "contributing",
+              "target": "review-48h"
+            },
+            {
+              "source": "secrets-scan",
+              "target": "go-public"
+            },
+            {
+              "source": "license",
+              "target": "go-public"
+            },
+            {
+              "source": "coc",
+              "target": "go-public"
+            },
+            {
+              "source": "readme",
+              "target": "go-public"
+            },
+            {
+              "source": "release",
+              "target": "go-public"
+            },
+            {
+              "source": "go-public",
+              "target": "launch"
+            },
+            {
+              "source": "launch",
+              "target": "ten"
+            },
+            {
+              "source": "good-first",
+              "target": "ten"
+            },
+            {
+              "source": "templates",
+              "target": "ten"
+            },
+            {
+              "source": "review-48h",
+              "target": "ten"
+            },
+            {
+              "source": "release",
+              "target": "v1"
+            },
+            {
+              "source": "launch",
+              "target": "v1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "seed_id": "friendsgiving-one-oven",
+      "title": "Friendsgiving for 14, One Oven, Zero Panic",
+      "goal_text": "Serve a hot Friendsgiving dinner for 14 at 4:00 pm on Sat 21 Nov from one home oven, with a vegetarian main and gluten-free plates.",
+      "visibility": "public",
+      "stage": "locked",
+      "direction": "b",
+      "locked": true,
+      "sources": [
+        {
+          "url": "https://www.butterball.com/how-to/thaw-a-turkey",
+          "note": "Fridge thawing needs at least one day for every 4 lb of turkey. For a 14 lb bird, that is why it left the freezer on Tuesday night."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Spatchcock",
+          "note": "Butterflying gives quicker, more even cooking. A flat bird fits one rack and frees the oven for the sides."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Critical_path_method",
+          "note": "The critical path is the longest chain of dependent steps. Here it runs through the one oven, so the oven timeline is the plan."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Danger_zone_(food_safety)",
+          "note": "40 to 140F: food left in that range for more than two hours should not be eaten. It set the hot-holding checks and the leftovers deadline."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Meat_thermometer",
+          "note": "Poultry is safe at 74C (165F). That number is the roast node's check."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Thanksgiving_dinner",
+          "note": "The classic menu (turkey, stuffing, gravy, sides, pies). The menu was cut from it, and each dish tagged oven, stove, slow cooker or cold."
+        }
+      ],
+      "details": [
+        {
+          "by": "Sam",
+          "text": "14 people?? our oven is ONE normal oven. turkey is 14 lb and frozen solid in the garage freezer. Priya is vegetarian, Leo can't do gluten. dinner at 4 because people drive after."
+        },
+        {
+          "by": "Priya",
+          "text": "I'm bringing the mushroom wellington but it needs 40 min at 400 in your oven. I can bring my slow cooker too!"
+        },
+        {
+          "by": "Sam",
+          "text": "mash, stuffing, green beans, gravy, rolls, 2 pies. need chairs. borrow the neighbor's folding table?"
+        }
+      ],
+      "interview": [
+        {
+          "qid": "IQ-01",
+          "text": "When does the turkey leave the freezer?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Tuesday 8 pm, into the fridge (about 3.5 days for 14 lb)"
+            },
+            {
+              "letter": "B",
+              "text": "Friday night, in a cold-water bath changed every 30 minutes"
+            },
+            {
+              "letter": "C",
+              "text": "Buy a fresh, never-frozen turkey on Friday instead"
+            }
+          ],
+          "pick": "A",
+          "why": "Fridge thawing is hands-off: one day per 4 lb means Tuesday night for a Saturday roast. B works but costs your Friday night.",
+          "answer": "A. Alarm set for Tuesday 8 pm.",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-02",
+          "text": "How does a 14 lb turkey fit in one oven with everything else?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Roast it whole, about 3.5 hours at 325F; sides go in after"
+            },
+            {
+              "letter": "B",
+              "text": "Spatchcock it: flat on one rack, about 80 minutes at 450F"
+            },
+            {
+              "letter": "C",
+              "text": "Breast in the oven, legs braised on the stove"
+            }
+          ],
+          "pick": "B",
+          "why": "Flat roasting cuts the oven time by more than half and frees the second rack for the stuffing. A whole bird pushes the sides past 4 pm.",
+          "answer": "B. I'll do it with kitchen shears on Friday.",
+          "answer_letter": "B",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-03",
+          "text": "Which dishes leave the oven on the day?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Pies bake Friday; mash holds in Priya's slow cooker; green beans and gravy go on the stove"
+            },
+            {
+              "letter": "B",
+              "text": "Everything bakes on Saturday, in shifts"
+            },
+            {
+              "letter": "C",
+              "text": "Guests bring their sides hot"
+            }
+          ],
+          "pick": "A",
+          "why": "The oven timeline only fits if the pies and the mash leave it, and hot sides from guests arrive at random times.",
+          "answer": "A",
+          "answer_letter": "A",
+          "status": "answered"
+        },
+        {
+          "qid": "IQ-04",
+          "text": "How do the gluten-free plates stay simple?",
+          "options": [
+            {
+              "letter": "A",
+              "text": "Make the gravy with cornstarch for everyone, label each dish and give it its own spoon"
+            },
+            {
+              "letter": "B",
+              "text": "Cook a separate gluten-free version of every dish"
+            },
+            {
+              "letter": "C",
+              "text": "Leo brings his own food"
+            }
+          ],
+          "pick": "A",
+          "why": "One gravy for everyone removes the most common gluten dish, and labels and own spoons are easy to check before serving.",
+          "answer": "A. Leo says thanks!",
+          "answer_letter": "A",
+          "status": "answered"
+        }
+      ],
+      "comments": [
+        {
+          "source_url": "https://en.wikipedia.org/wiki/Spatchcock",
+          "by": "Sam",
+          "text": "Will a flat 14 lb bird fit my half-sheet pan? The oven is only 30 inches wide."
+        },
+        {
+          "source_url": "https://en.wikipedia.org/wiki/Spatchcock",
+          "by": "Alembic",
+          "text": "Usually yes: a flat 12 to 14 lb bird fits a rimmed half sheet (18 x 13 in). Measure it on Friday. I added a 'pan fits' check to the spatchcock step and kept the second rack for the stuffing."
+        },
+        {
+          "source_url": "https://en.wikipedia.org/wiki/Danger_zone_(food_safety)",
+          "by": "Priya",
+          "text": "Mash read 152F at 3:55. The slow cooker trick worked."
+        }
+      ],
+      "plan": {
+        "text": "Locked on 14 Nov and run on 21 Nov. The critical path ran through the one oven: thaw from Tuesday, spatchcock on Friday, then an 80-minute roast that freed the oven for the wellington and rolls. Pies baked Friday, the mash held in a slow cooker, and every node closed with a photo, a reading or a receipt.",
+        "graph": {
+          "nodes": [
+            {
+              "id": "headcount",
+              "label": "Final headcount and diets",
+              "done": true,
+              "check": "RSVP list shows 14 yes, with 2 vegetarian and 1 gluten-free flags",
+              "sources": [],
+              "group": "Know"
+            },
+            {
+              "id": "menu",
+              "label": "Menu, each dish tagged oven / stove / slow cooker / cold",
+              "done": true,
+              "check": "Menu table lists 11 dishes, each with a heat source and an owner",
+              "sources": [
+                "https://en.wikipedia.org/wiki/Thanksgiving_dinner"
+              ],
+              "group": "Know"
+            },
+            {
+              "id": "thaw-calc",
+              "label": "Thaw start from the bird's weight",
+              "done": true,
+              "check": "Note: 14 lb / 4 lb per day = 3.5 days, so into the fridge Tue 17 Nov at 8 pm",
+              "sources": [
+                "https://www.butterball.com/how-to/thaw-a-turkey"
+              ],
+              "group": "Know"
+            },
+            {
+              "id": "oven-grid",
+              "label": "One-oven timeline for Saturday",
+              "done": true,
+              "check": "15-minute grid: no slot uses more than 2 racks; turkey out by 2:45 pm; wellington and rolls done by 3:55 pm",
+              "sources": [
+                "https://en.wikipedia.org/wiki/Critical_path_method",
+                "https://en.wikipedia.org/wiki/Spatchcock"
+              ],
+              "group": "Know"
+            },
+            {
+              "id": "seats",
+              "label": "Table and chairs for 14",
+              "done": true,
+              "check": "Photo of 14 place settings, set up Friday night",
+              "sources": [],
+              "group": "Know"
+            },
+            {
+              "id": "thaw",
+              "label": "Turkey into the fridge",
+              "done": true,
+              "check": "Dated photo: bird on a tray in the fridge, Tue 8 pm",
+              "sources": [
+                "https://www.butterball.com/how-to/thaw-a-turkey"
+              ],
+              "group": "Prep"
+            },
+            {
+              "id": "shop",
+              "label": "Shopping, in two runs",
+              "done": true,
+              "check": "Both receipts saved; shopping list 100% ticked",
+              "sources": [],
+              "group": "Prep"
+            },
+            {
+              "id": "pies",
+              "label": "Two pies baked Friday",
+              "done": true,
+              "check": "Photo of 2 cooled pies, Friday evening",
+              "sources": [],
+              "group": "Prep"
+            },
+            {
+              "id": "gravy-base",
+              "label": "Gluten-free gravy base, made ahead",
+              "done": true,
+              "check": "Labelled jar in the fridge ('GF gravy, cornstarch') with the date",
+              "sources": [],
+              "group": "Prep"
+            },
+            {
+              "id": "spatchcock",
+              "label": "Bird spatchcocked and dry-brined",
+              "done": true,
+              "check": "No ice in the cavity; the flat bird fits the half-sheet pan (photo), Friday 9 pm",
+              "sources": [
+                "https://en.wikipedia.org/wiki/Spatchcock"
+              ],
+              "group": "Prep"
+            },
+            {
+              "id": "labels",
+              "label": "Labels and own spoons for every dish",
+              "done": true,
+              "check": "11 labels printed with GF dishes marked; 11 spoons ready",
+              "sources": [],
+              "group": "Prep"
+            },
+            {
+              "id": "roast",
+              "label": "Turkey roasted, flat, on one rack",
+              "done": true,
+              "check": "Probe reads 165F or more in the thickest part of the breast; photo time-stamped by 2:45 pm",
+              "sources": [
+                "https://en.wikipedia.org/wiki/Meat_thermometer"
+              ],
+              "group": "Cook"
+            },
+            {
+              "id": "oven-swap",
+              "label": "Wellington and rolls into the freed oven",
+              "done": true,
+              "check": "Wellington out at 3:50 pm and rolls at 3:55 pm (timer photos)",
+              "sources": [
+                "https://en.wikipedia.org/wiki/Critical_path_method"
+              ],
+              "group": "Cook"
+            },
+            {
+              "id": "stovetop",
+              "label": "Green beans and gravy on the stove",
+              "done": true,
+              "check": "Both at 140F or more at 3:55 pm (thermometer photo)",
+              "sources": [
+                "https://en.wikipedia.org/wiki/Danger_zone_(food_safety)"
+              ],
+              "group": "Cook"
+            },
+            {
+              "id": "mash-hold",
+              "label": "Mash held in the slow cooker",
+              "done": true,
+              "check": "Slow cooker on WARM from 2:00 pm; mash at 140F or more at 3:55 pm",
+              "sources": [
+                "https://en.wikipedia.org/wiki/Danger_zone_(food_safety)"
+              ],
+              "group": "Cook"
+            },
+            {
+              "id": "serve",
+              "label": "Dinner on the table at 4:00 pm",
+              "done": true,
+              "check": "Photo of the full table at 4:0x pm with all 11 dishes",
+              "sources": [],
+              "group": "Serve"
+            },
+            {
+              "id": "leftovers",
+              "label": "Leftovers chilled within 2 hours",
+              "done": true,
+              "check": "All containers in the fridge by 6:00 pm, labelled with the date",
+              "sources": [
+                "https://en.wikipedia.org/wiki/Danger_zone_(food_safety)"
+              ],
+              "group": "Serve"
+            },
+            {
+              "id": "debrief",
+              "label": "Notes for next year",
+              "done": true,
+              "check": "5-line note in the Alembic: planned vs. actual time for each oven dish",
+              "sources": [],
+              "group": "Serve"
+            }
+          ],
+          "edges": [
+            {
+              "source": "headcount",
+              "target": "menu"
+            },
+            {
+              "source": "menu",
+              "target": "oven-grid"
+            },
+            {
+              "source": "thaw-calc",
+              "target": "oven-grid"
+            },
+            {
+              "source": "headcount",
+              "target": "seats"
+            },
+            {
+              "source": "thaw-calc",
+              "target": "thaw"
+            },
+            {
+              "source": "menu",
+              "target": "shop"
+            },
+            {
+              "source": "shop",
+              "target": "pies"
+            },
+            {
+              "source": "oven-grid",
+              "target": "pies"
+            },
+            {
+              "source": "shop",
+              "target": "gravy-base"
+            },
+            {
+              "source": "thaw",
+              "target": "spatchcock"
+            },
+            {
+              "source": "shop",
+              "target": "spatchcock"
+            },
+            {
+              "source": "menu",
+              "target": "labels"
+            },
+            {
+              "source": "spatchcock",
+              "target": "roast"
+            },
+            {
+              "source": "oven-grid",
+              "target": "roast"
+            },
+            {
+              "source": "roast",
+              "target": "oven-swap"
+            },
+            {
+              "source": "gravy-base",
+              "target": "stovetop"
+            },
+            {
+              "source": "shop",
+              "target": "mash-hold"
+            },
+            {
+              "source": "roast",
+              "target": "serve"
+            },
+            {
+              "source": "oven-swap",
+              "target": "serve"
+            },
+            {
+              "source": "stovetop",
+              "target": "serve"
+            },
+            {
+              "source": "mash-hold",
+              "target": "serve"
+            },
+            {
+              "source": "pies",
+              "target": "serve"
+            },
+            {
+              "source": "labels",
+              "target": "serve"
+            },
+            {
+              "source": "seats",
+              "target": "serve"
+            },
+            {
+              "source": "serve",
+              "target": "leftovers"
+            },
+            {
+              "source": "serve",
+              "target": "debrief"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
