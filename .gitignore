@@ -3,3 +3,5 @@ data/
 .env
 __pycache__/
 *.pyc
+# local agent worktrees and tool state (never in git)
+.claude/
