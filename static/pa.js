@@ -626,12 +626,13 @@
         if (q.answer_letter && q.answer_letter === q.pick)
           add(a, ' ', el('em', 'pa-pick-tag', "(the agent's pick)"));
         add(li, a, historyList(q.history));
-        var d = el('details', 'pa-q-thread');
-        var n = (q.comments || []).length;
-        add(d, el('summary', null, n ? n + ' comment(s)' : 'Comment'));
-        add(d, questionComments(j, q));
-        if (n) d.open = true;
-        add(li, d);
+        // Comments sit open under their question, with no drawer; a block
+        // shows only when it has comments or the visitor can add one.
+        var qt = questionComments(j, q);
+        if (qt && qt.childNodes.length) {
+          qt.classList.add('pa-q-thread');
+          add(li, qt);
+        }
         add(ol, li);
       });
     }

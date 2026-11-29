@@ -619,3 +619,58 @@ class BrowserFormOrigin(ServerCase):
         h = {"Origin": "https://evil.example.net", "Sec-Fetch-Site": "cross-site"}
         status, _, _ = self.post("/new", {"idea": "x"}, h)
         self.assertEqual(status, 403)
+
+
+class LastMile(ServerCase):
+    """Zig 11-29: favicon, link previews, a 404 page."""
+
+    def setUp(self):
+        super().setUp()
+        from pocket_alembic import page
+
+        page.PUBLIC_URL = "https://alembic.example.com/"
+        self.addCleanup(setattr, page, "PUBLIC_URL", "")
+
+    def test_index_carries_icons_and_absolute_preview_tags(self):
+        _, html, _ = self.get("/")
+        for tag in (
+            '<link rel="icon" href="/favicon.ico"',
+            'rel="apple-touch-icon"',
+            '<meta name="theme-color"',
+            '<meta name="description"',
+            'property="og:image" content="https://alembic.example.com/og.png"',
+            'property="og:url" content="https://alembic.example.com/"',
+            'name="twitter:card" content="summary_large_image"',
+        ):
+            self.assertIn(tag, html)
+
+    def test_public_alembic_names_itself_private_does_not(self):
+        pub, _, _ = self.create(idea="Plan a public picnic.", visibility="public")
+        priv, okey, _ = self.create(idea="Plan a secret party.", visibility="private")
+        _, html, _ = self.get(f"/a/{pub}")
+        self.assertIn(f'og:url" content="https://alembic.example.com/a/{pub}"', html)
+        title = self.agent.alembics[priv]["title"]
+        _, html, _ = self.get(f"/a/{priv}", {"Cookie": f"pa_{priv}={okey}"})
+        self.assertNotIn(f'og:title" content="{title}', html)
+        head = html.split("</head>")[0]
+        self.assertNotIn(f"/a/{priv}", head)
+
+    def test_brand_files_answer_with_their_types(self):
+        for path, ctype in (
+            ("/favicon.ico", "image/x-icon"),
+            ("/favicon.svg", "image/svg+xml"),
+            ("/apple-touch-icon.png", "image/png"),
+            ("/og.png", "image/png"),
+        ):
+            with urllib.request.urlopen(self.url + path, timeout=20) as r:
+                self.assertEqual(r.status, 200, path)
+                self.assertEqual(r.headers.get("Content-Type"), ctype, path)
+                self.assertGreater(len(r.read()), 100, path)
+
+    def test_not_found_is_a_page_and_the_same_for_private(self):
+        priv, _, _ = self.create(visibility="private")
+        s1, b1, h1 = self.get("/a/plain-fox-11")
+        s2, b2, _ = self.get(f"/a/{priv}")
+        self.assertEqual((s1, s2), (404, 404))
+        self.assertIn("text/html", h1.get("Content-Type", ""))
+        self.assertEqual(b1, b2)

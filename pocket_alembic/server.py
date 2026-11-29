@@ -54,10 +54,20 @@ SOURCE_NAME = re.compile(r"^\d+-[a-z0-9-]+\.(html|md)$")
 KIT_NAME = re.compile(
     r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.(css|js|svg|png|jpg|webp|woff2|woff|ttf|otf|json|html|txt)$"
 )
+# Favicon set and the link-preview image, served at the paths browsers and
+# crawlers ask for.
+BRAND_FILES = {
+    "/favicon.ico": "favicon.ico",
+    "/favicon.svg": "favicon.svg",
+    "/apple-touch-icon.png": "apple-touch-icon.png",
+    "/og.png": "og.png",
+}
+
 CTYPES = {
     "css": "text/css; charset=utf-8",
     "js": "text/javascript; charset=utf-8",
     "svg": "image/svg+xml",
+    "ico": "image/x-icon",
     "png": "image/png",
     "jpg": "image/jpeg",
     "webp": "image/webp",
@@ -266,7 +276,14 @@ def make_handler(app):
 
         def _not_found(self):
             # One answer for "missing" and "private without a key".
-            return self._send(404, "not found", "text/plain")
+            return self._html(
+                404,
+                page.render_message(
+                    "Not found",
+                    "Nothing here. If someone shared a private Alembic with you, "
+                    "open the full link they sent.",
+                ),
+            )
 
         def _redirect(self, where="/", extra=None):
             self.send_response(303)
@@ -407,6 +424,8 @@ def make_handler(app):
                 return self._send(200, "ok", "text/plain")
             if path in ("/static/style.css", "/static/pa.js"):
                 return self._static(path[len("/static/") :])
+            if path in BRAND_FILES:
+                return self._static("brand/" + BRAND_FILES[path])
             if path.startswith("/static/kit/"):
                 name = path[len("/static/kit/") :]
                 fp = (
@@ -909,6 +928,7 @@ class BoundedHTTPServer(ThreadingHTTPServer):
 
 def serve(agent, cfg, host="0.0.0.0", port=None, poll=True, background=True):
     app = App(agent, cfg)
+    page.PUBLIC_URL = getattr(agent, "page_url", "") or ""
     httpd = BoundedHTTPServer(
         (host, port if port is not None else cfg.port),
         make_handler(app),

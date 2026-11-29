@@ -130,7 +130,42 @@ def kit_present(name):
     return kit_path(name) is not None
 
 
-def _head(title, page, extra_attrs=""):
+# Set by the server from ALEMBIC_PUBLIC_URL: link previews need absolute URLs.
+PUBLIC_URL = ""
+SITE_DESCRIPTION = (
+    "Feed it a mess. Get a plan. Your own private Alembic on your own Sprite: "
+    "sources and notes in, an interview, then a plan you can walk and check."
+)
+
+
+def _social(title, path="/", description=SITE_DESCRIPTION):
+    """Favicon set, theme colour, meta description and the link-preview tags."""
+    base = PUBLIC_URL.rstrip("/")
+    url = (base + path) if base else path
+    image = (base + "/og.png") if base else "/og.png"
+    return (
+        '<link rel="icon" href="/favicon.ico" sizes="any">'
+        '<link rel="icon" href="/favicon.svg" type="image/svg+xml">'
+        '<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
+        '<meta name="theme-color" content="#fbf4e6">'
+        f'<meta name="description" content="{_e(description)}">'
+        '<meta property="og:type" content="website">'
+        '<meta property="og:site_name" content="Pocket Alembic">'
+        f'<meta property="og:title" content="{_e(title)}">'
+        f'<meta property="og:description" content="{_e(description)}">'
+        f'<meta property="og:url" content="{_e(url)}">'
+        f'<meta property="og:image" content="{_e(image)}">'
+        '<meta property="og:image:width" content="1200">'
+        '<meta property="og:image:height" content="630">'
+        '<meta property="og:image:alt" content="Pocket Alembic: Feed it a mess. Get a plan.">'
+        '<meta name="twitter:card" content="summary_large_image">'
+        f'<meta name="twitter:title" content="{_e(title)}">'
+        f'<meta name="twitter:description" content="{_e(description)}">'
+        f'<meta name="twitter:image" content="{_e(image)}">'
+    )
+
+
+def _head(title, page, extra_attrs="", social=None):
     css = ['<link rel="stylesheet" href="/static/style.css">']
     css += [
         f'<link rel="stylesheet" href="/static/kit/{n}">'
@@ -146,7 +181,11 @@ def _head(title, page, extra_attrs=""):
     return (
         "<!doctype html><html lang=en><head><meta charset=utf-8>"
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{_e(title)}</title>" + "".join(css) + "".join(js) + "</head>"
+        f"<title>{_e(title)}</title>"
+        + (social if social is not None else _social(title))
+        + "".join(css)
+        + "".join(js)
+        + "</head>"
         f'<body class="pa pa-{page}" data-page="{page}"{extra_attrs}>'
     )
 
@@ -344,6 +383,13 @@ def render_alembic(agent, aid, role, reveal=None, admin=False):
             f"{a['title']} - Pocket Alembic",
             "alembic",
             f' data-id="{_e(aid)}" data-role="{_e(role)}"',
+            # A private Alembic never names itself in a link preview.
+            social=_social(
+                f"{a['title']} - Pocket Alembic"
+                if a["visibility"] == "public"
+                else "Pocket Alembic",
+                f"/a/{aid}" if a["visibility"] == "public" else "/",
+            ),
         ),
         _masthead(),
     ]

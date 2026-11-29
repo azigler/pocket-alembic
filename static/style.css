@@ -704,3 +704,26 @@ body[data-stage="flux"] #interview {
   padding-top: 0.6rem;
   border-top: 2px dashed var(--pa-ink-soft);
 }
+
+/* Contrast fixes (WCAG AA, 4.5:1 for small text), checked 11-29. These
+   override the kit with higher specificity, since the kit loads after. */
+html .pa-version.is-current {
+  background: var(--pa-copper-tint, #f9d9c6);
+  color: var(--pa-ink, #1f2540);
+  box-shadow: inset 6px 0 0 var(--pa-copper, #e2683c);
+}
+html .pa-version.is-current .pa-badge,
+html .pa-version.current .pa-badge {
+  background: var(--pa-ink, #1f2540);
+  color: var(--pa-card, #fffcf5);
+  border-color: var(--pa-ink, #1f2540);
+}
+html .pa-badge.pa-badge--public {
+  color: #17604a;
+}
+html:root {
+  --pa-ink-faint: #676c85;
+}
+.pa-q-thread {
+  margin-top: 0.4rem;
+}
