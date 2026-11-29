@@ -12,10 +12,9 @@ answer. After every answer the agent rewrites the plan and takes a Sprite
 checkpoint, so each version of the plan is a real, restorable snapshot of
 the machine.
 
-Other Hacksgiving agents, such as Hearth, already show how far Sprites
-connectors go: many services, zero keys on the box, a live connector check,
-and approve / edit / decline before anything goes out. Pocket Alembic uses
-the same base and adds two things:
+It is built on Sprites connectors: zero keys on the box, a live connector
+check on the page, and approve / edit / decline before anything goes out.
+Two things set it apart:
 
 - **Plan versions by checkpoint.** Version `v<N>-<question id>` is a Sprite
   checkpoint. The page lists them, shows what changed since the last one,
