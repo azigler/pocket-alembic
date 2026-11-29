@@ -86,13 +86,17 @@ PAGE_CSP = (
 A_ROUTE = re.compile(r"^/a/([^/]+?)(\.json)?(?:/(.*))?$")
 
 
-def client_ip(headers, peer, header_name=""):
+def client_ip(headers, peer, header_name="", trusted_hops=0):
     """The client IP for the per-IP caps.
 
     With ALEMBIC_CLIENT_IP_HEADER set (e.g. Fly-Client-IP), the platform's
-    own header wins, else the peer address. Without it: the RIGHTMOST
-    X-Forwarded-For hop, the one the platform proxy appended; hops to its
-    left came from the client and can be forged. Else the peer address.
+    own header wins, else the peer address. Without it: an X-Forwarded-For
+    hop counted from the RIGHT. trusted_hops (ALEMBIC_TRUSTED_PROXY_HOPS)
+    is how many hops the platform's own proxies appended after the client's
+    address; the hop just left of them is the client. Hops further left
+    came from the client and can be forged. Seen live on a Sprite
+    (2026-11-29): three hops, client then two Fly proxies (Via "2 fly.io,
+    2 fly.io"), and no Fly-Client-IP, so the Sprite runs with 2.
     """
     if header_name:
         v = (headers.get(header_name) or "").strip()
@@ -101,7 +105,10 @@ def client_ip(headers, peer, header_name=""):
         h.strip() for h in (headers.get("X-Forwarded-For") or "").split(",")
     ]
     hops = [h for h in hops if h]
-    return hops[-1] if hops else peer
+    if not hops:
+        return peer
+    i = len(hops) - 1 - max(0, int(trusted_hops or 0))
+    return hops[i] if i >= 0 else hops[0]
 
 
 class App:
@@ -336,7 +343,10 @@ def make_handler(app):
 
         def _client_ip(self):
             return client_ip(
-                self.headers, self.client_address[0], app.cfg.client_ip_header
+                self.headers,
+                self.client_address[0],
+                app.cfg.client_ip_header,
+                app.cfg.trusted_proxy_hops,
             )
 
         def _done(self, aid):

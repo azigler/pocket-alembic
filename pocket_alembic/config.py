@@ -98,6 +98,9 @@ class Config:
     # hop (the one the platform proxy appended), else the peer address. A
     # header name (e.g. Fly-Client-IP) = that header, else the peer.
     client_ip_header: str = ""
+    # How many X-Forwarded-For hops the platform's own proxies append after
+    # the client (0 = the rightmost hop is the client). A Sprite needs 2.
+    trusted_proxy_hops: int = 0
 
     # Per-Alembic limits on what contributors may add.
     max_sources: int = 12
@@ -177,6 +180,7 @@ class Config:
             ),
             max_comments=_int(e.get("ALEMBIC_MAX_COMMENTS"), 200),
             client_ip_header=e.get("ALEMBIC_CLIENT_IP_HEADER", "").strip(),
+            trusted_proxy_hops=_int(e.get("ALEMBIC_TRUSTED_PROXY_HOPS"), 0),
             model_calls_per_alembic_day=_int(
                 e.get("ALEMBIC_MODEL_CALLS_PER_ALEMBIC_DAY"), 40
             ),

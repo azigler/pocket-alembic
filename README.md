@@ -220,8 +220,11 @@ poll, and the loader never writes `global.json`. Running it again keeps what is 
   peer address. When the platform sets its own client-IP header, name it
   in `ALEMBIC_CLIENT_IP_HEADER` (for example `Fly-Client-IP`): then that
   header is used, else the peer address, and `X-Forwarded-For` is
-  ignored. If more than one proxy appends a hop, the rightmost hop is the
-  inner proxy and every visitor shares one cap: set the header then.
+  ignored. If the platform's own proxies append more than one hop, set
+  `ALEMBIC_TRUSTED_PROXY_HOPS` to their count: the hop just left of them
+  is the client. A Sprite sets no client-IP header and sends three hops
+  (client, then two platform proxies), so a Sprite runs with
+  `ALEMBIC_TRUSTED_PROXY_HOPS=2`.
   Only a keyed digest of the IP is stored. A hidden honeypot field drops
   simple bots.
 - **By mail.** AgentMail through its Sprites connector. A new mail from

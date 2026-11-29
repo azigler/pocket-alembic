@@ -170,6 +170,30 @@ class ClientIp(ServerCase):
         self.assertEqual(self.post("/new", {"idea": "three"}, h3)[0], 303)
 
 
+class TrustedProxyHops(ServerCase):
+    """Seen live on a Sprite: client, then two platform proxy hops."""
+
+    def test_two_trusted_hops_key_on_the_client_not_the_proxy(self):
+        self.agent.cfg.page_goals_per_ip_day = 1
+        self.app.cfg.trusted_proxy_hops = 2
+        proxies = ", 2001:db8::e1, 2001:db8::e2"
+        a = {"X-Forwarded-For": "2001:db8::a" + proxies}
+        b = {"X-Forwarded-For": "2001:db8::b" + proxies}
+        forged = {"X-Forwarded-For": "2001:db8::f, 2001:db8::a" + proxies}
+        self.assertEqual(self.post("/new", {"idea": "one"}, a)[0], 303)
+        self.assertEqual(self.post("/new", {"idea": "two"}, b)[0], 303)
+        self.assertEqual(self.post("/new", {"idea": "three"}, forged)[0], 429)
+
+    def test_unit_hop_choice(self):
+        from pocket_alembic.server import client_ip
+
+        h = {"X-Forwarded-For": "c, p1, p2"}
+        self.assertEqual(client_ip(h, "peer", "", 2), "c")
+        self.assertEqual(client_ip(h, "peer", "", 0), "p2")
+        self.assertEqual(client_ip({"X-Forwarded-For": "p2"}, "peer", "", 2), "p2")
+        self.assertEqual(client_ip({}, "peer", "", 2), "peer")
+
+
 class PublicFeed(AgentCase):
     def test_private_alembic_events_are_skipped_entirely(self):
         pub, _, _ = self.create(visibility="public", idea="Public plan.")
