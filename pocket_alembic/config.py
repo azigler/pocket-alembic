@@ -91,9 +91,13 @@ class Config:
     # and the page form. Over a cap, a sender gets one polite reply a day.
     goals_per_sender_day: int = 3
     goals_per_day: int = 50
-    # New Alembics from the page form, per client IP per UTC day (best
-    # effort: the X-Forwarded-For first hop, else the peer address).
+    # New Alembics from the page form, per client IP per UTC day (the IP
+    # as client_ip_header below says).
     page_goals_per_ip_day: int = 3
+    # Where the client IP comes from: "" = the rightmost X-Forwarded-For
+    # hop (the one the platform proxy appended), else the peer address. A
+    # header name (e.g. Fly-Client-IP) = that header, else the peer.
+    client_ip_header: str = ""
 
     # Per-Alembic limits on what contributors may add.
     max_sources: int = 12
@@ -166,6 +170,7 @@ class Config:
                 e.get("ALEMBIC_REREADS_PER_ALEMBIC_DAY"), 20
             ),
             max_comments=_int(e.get("ALEMBIC_MAX_COMMENTS"), 200),
+            client_ip_header=e.get("ALEMBIC_CLIENT_IP_HEADER", "").strip(),
             model_calls_per_alembic_day=_int(
                 e.get("ALEMBIC_MODEL_CALLS_PER_ALEMBIC_DAY"), 40
             ),

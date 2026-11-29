@@ -5,6 +5,7 @@ Each test was written red against the code before its fix."""
 
 from pocket_alembic import model as modelmod
 
+from tests.test_page import ServerCase
 from tests.util import AgentCase
 
 
@@ -136,3 +137,27 @@ class SpendBudget(AgentCase):
         self.agent.restore_sprite(first)
         comments = [c["comment"] for c in self.agent.cp.list()]
         self.assertTrue(any(c.startswith("pre-restore") for c in comments))
+
+
+class ClientIp(ServerCase):
+    def test_a_forged_leftmost_hop_does_not_dodge_the_ip_cap(self):
+        self.agent.cfg.page_goals_per_ip_day = 2
+        codes = [
+            self.post(
+                "/new",
+                {"idea": f"idea {n}"},
+                {"X-Forwarded-For": f"198.51.100.{n}, 203.0.113.7"},
+            )[0]
+            for n in range(1, 5)
+        ]
+        self.assertEqual(codes, [303, 303, 429, 429])
+
+    def test_platform_header_wins_when_configured(self):
+        self.agent.cfg.page_goals_per_ip_day = 1
+        self.app.cfg.client_ip_header = "Fly-Client-IP"
+        h1 = {"Fly-Client-IP": "203.0.113.8", "X-Forwarded-For": "198.51.100.1"}
+        h2 = {"Fly-Client-IP": "203.0.113.8", "X-Forwarded-For": "198.51.100.2"}
+        h3 = {"Fly-Client-IP": "203.0.113.9", "X-Forwarded-For": "198.51.100.2"}
+        self.assertEqual(self.post("/new", {"idea": "one"}, h1)[0], 303)
+        self.assertEqual(self.post("/new", {"idea": "two"}, h2)[0], 429)
+        self.assertEqual(self.post("/new", {"idea": "three"}, h3)[0], 303)

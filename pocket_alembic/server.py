@@ -80,6 +80,24 @@ PAGE_CSP = (
 A_ROUTE = re.compile(r"^/a/([^/]+?)(\.json)?(?:/(.*))?$")
 
 
+def client_ip(headers, peer, header_name=""):
+    """The client IP for the per-IP caps.
+
+    With ALEMBIC_CLIENT_IP_HEADER set (e.g. Fly-Client-IP), the platform's
+    own header wins, else the peer address. Without it: the RIGHTMOST
+    X-Forwarded-For hop, the one the platform proxy appended; hops to its
+    left came from the client and can be forged. Else the peer address.
+    """
+    if header_name:
+        v = (headers.get(header_name) or "").strip()
+        return v or peer
+    hops = [
+        h.strip() for h in (headers.get("X-Forwarded-For") or "").split(",")
+    ]
+    hops = [h for h in hops if h]
+    return hops[-1] if hops else peer
+
+
 class App:
     def __init__(self, agent, cfg):
         self.agent = agent
@@ -228,11 +246,9 @@ def make_handler(app):
             return "" if host in ("127.0.0.1", "localhost") else "; Secure"
 
         def _client_ip(self):
-            # Best effort: the first X-Forwarded-For hop (the Sprite proxy
-            # adds it), else the peer. A client can forge the header.
-            xff = self.headers.get("X-Forwarded-For", "")
-            first = xff.split(",")[0].strip()
-            return first or self.client_address[0]
+            return client_ip(
+                self.headers, self.client_address[0], app.cfg.client_ip_header
+            )
 
         def _done(self, aid):
             """After a POST: 204 for the page's fetch(), 303 for a plain form."""
@@ -352,7 +368,11 @@ def make_handler(app):
                 return self._html(
                     200,
                     page.render_alembic(
-                        agent, aid, role, reveal, admin=app.is_admin(self.headers)
+                        agent,
+                        aid,
+                        role,
+                        reveal,
+                        admin=app.is_admin(self.headers),
                     ),
                 )
             if rest == "events":
@@ -426,7 +446,9 @@ def make_handler(app):
                 self.wfile.flush()
                 end = time.time() + STREAM_SECONDS
                 while time.time() < end and not bus.closed:
-                    changed = bus.wait(lambda last=last: rev() != last, KEEPALIVE)
+                    changed = bus.wait(
+                        lambda last=last: rev() != last, KEEPALIVE
+                    )
                     if bus.closed:
                         break
                     if (
@@ -569,7 +591,11 @@ def make_handler(app):
                     agent.add_detail(aid, form.get("text", ""), by, role=role)
                 elif action == "comment":
                     agent.add_comment(
-                        aid, form.get("on", ""), form.get("text", ""), by, role=role
+                        aid,
+                        form.get("on", ""),
+                        form.get("text", ""),
+                        by,
+                        role=role,
                     )
                 elif action == "fold":
                     agent.fold(aid)

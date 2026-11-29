@@ -213,9 +213,15 @@ never writes `global.json`. Running it again keeps what is there (same
   public/private choice (private is the default). Caps: per client IP per
   UTC day (`ALEMBIC_PAGE_GOALS_PER_IP_DAY`, default 3) and a daily total
   shared with mail (`ALEMBIC_GOALS_PER_DAY`, default 50). The IP is the
-  first `X-Forwarded-For` hop when present, else the peer address. That
-  is best effort: a client can forge the header. Only a keyed digest of
-  the IP is stored. A hidden honeypot field drops simple bots.
+  RIGHTMOST `X-Forwarded-For` hop (the one the platform proxy appended;
+  hops to its left come from the client and can be forged), else the
+  peer address. When the platform sets its own client-IP header, name it
+  in `ALEMBIC_CLIENT_IP_HEADER` (for example `Fly-Client-IP`): then that
+  header is used, else the peer address, and `X-Forwarded-For` is
+  ignored. If more than one proxy appends a hop, the rightmost hop is the
+  inner proxy and every visitor shares one cap: set the header then.
+  Only a keyed digest of the IP is stored. A hidden honeypot field drops
+  simple bots.
 - **By mail.** AgentMail through its Sprites connector. A new mail from
   an allowed, authenticated sender creates a private Alembic. The ONE
   reply gives its ID, the owner link and the contributor link. No other
