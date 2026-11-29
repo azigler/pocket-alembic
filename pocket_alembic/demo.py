@@ -85,10 +85,14 @@ def main():
             time.sleep(args.delay)
             print(f"\n-> {label}")
 
+    shown = [0]
+
     def show_last_mail():
-        m = world.last_sent()
-        if m:
+        for m in world.sent[shown[0] :]:
             print(f"   agent mailed: {m['subject']}")
+        if len(world.sent) == shown[0]:
+            print("   no mail sent: the final plan waits for Approve on the page")
+        shown[0] = len(world.sent)
 
     step("a goal arrives by mail (2 links)")
     world.deliver(
