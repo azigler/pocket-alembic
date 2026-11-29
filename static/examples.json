@@ -1,0 +1,108 @@
+[
+  {
+    "label": "A tomato balcony",
+    "goal": "Grow tomatoes and herbs on my small sunny balcony this summer, with almost no experience.",
+    "links": [
+      "https://en.wikipedia.org/wiki/Tomato",
+      "https://en.wikipedia.org/wiki/Companion_planting",
+      "https://www.epa.gov/recycle/composting-home"
+    ]
+  },
+  {
+    "label": "A long weekend in Lisbon",
+    "goal": "Plan a relaxed 4-day trip to Lisbon with a friend: food first, few museums, no rushing.",
+    "links": [
+      "https://en.wikipedia.org/wiki/Lisbon",
+      "https://en.wikipedia.org/wiki/Pastel_de_nata"
+    ]
+  },
+  {
+    "label": "A weekend bake sale",
+    "goal": "Run a bake sale on Saturday to raise money for the school library.",
+    "links": [
+      "https://en.wikipedia.org/wiki/Bake_sale",
+      "https://en.wikipedia.org/wiki/Food_safety",
+      "https://en.wikipedia.org/wiki/Crowdfunding"
+    ]
+  },
+  {
+    "label": "A surprise birthday",
+    "goal": "Throw a surprise birthday dinner for 12 friends that nobody has to stress about.",
+    "links": [
+      "https://en.wikipedia.org/wiki/Birthday",
+      "https://en.wikipedia.org/wiki/Potluck",
+      "https://en.wikipedia.org/wiki/Board_game"
+    ]
+  },
+  {
+    "label": "A damp bathroom wall",
+    "goal": "Find out why my bathroom wall keeps getting damp and fix it for good, on a small budget.",
+    "links": [
+      "https://www.epa.gov/mold/mold-cleanup-your-home",
+      "https://en.wikipedia.org/wiki/Caulk",
+      "https://www.epa.gov/watersense/fix-leak-week"
+    ]
+  },
+  {
+    "label": "A small shop launch",
+    "goal": "Launch a tiny online shop for my hand-made candles in the next two months.",
+    "links": [
+      "https://www.sba.gov/business-guide/plan-your-business",
+      "https://en.wikipedia.org/wiki/Crowdfunding",
+      "https://en.wikipedia.org/wiki/Newsletter"
+    ]
+  },
+  {
+    "label": "A sourdough habit",
+    "goal": "Bake a good sourdough loaf every Sunday without wasting flour.",
+    "links": [
+      "https://en.wikipedia.org/wiki/Sourdough",
+      "https://en.wikipedia.org/wiki/Bread",
+      "https://en.wikipedia.org/wiki/Kimchi"
+    ]
+  },
+  {
+    "label": "A first camping trip",
+    "goal": "Take my kids on a first camping trip in a national park this spring.",
+    "links": [
+      "https://www.nps.gov/subjects/camping/index.htm",
+      "https://en.wikipedia.org/wiki/Camping",
+      "https://en.wikipedia.org/wiki/Hiking"
+    ]
+  },
+  {
+    "label": "A block party",
+    "goal": "Organize a block party for my street in June, with food, games and a permit.",
+    "links": [
+      "https://en.wikipedia.org/wiki/Block_party",
+      "https://en.wikipedia.org/wiki/Potluck",
+      "https://en.wikipedia.org/wiki/Garage_sale"
+    ]
+  },
+  {
+    "label": "A calm move",
+    "goal": "Move to a new apartment in one month and keep it calm: packing, address changes, the day itself.",
+    "links": [
+      "https://en.wikipedia.org/wiki/Moving_house",
+      "https://www.usps.com/manage/forward.htm",
+      "https://en.wikipedia.org/wiki/Plumbing"
+    ]
+  },
+  {
+    "label": "A first 5K",
+    "goal": "Go from the couch to running a 5K in nine weeks, without getting hurt.",
+    "links": [
+      "https://en.wikipedia.org/wiki/Couch_to_5K",
+      "https://en.wikipedia.org/wiki/Running"
+    ]
+  },
+  {
+    "label": "A rain garden",
+    "goal": "Turn the soggy corner of my yard into a rain garden that handles the storm water.",
+    "links": [
+      "https://en.wikipedia.org/wiki/Rain_garden",
+      "https://en.wikipedia.org/wiki/Compost",
+      "https://www.audubon.org/"
+    ]
+  }
+]

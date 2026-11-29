@@ -435,7 +435,13 @@ def make_handler(app):
                 )
             if path == "/healthz":
                 return self._send(200, "ok", "text/plain")
-            if path in ("/static/style.css", "/static/pa.js"):
+            if path in (
+                "/static/style.css",
+                "/static/pa.js",
+                "/static/start.js",
+                "/static/tour.js",
+                "/static/examples.json",
+            ):
                 return self._static(path[len("/static/") :])
             if path in BRAND_FILES:
                 return self._static("brand/" + BRAND_FILES[path])

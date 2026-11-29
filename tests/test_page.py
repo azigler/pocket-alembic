@@ -12,7 +12,6 @@ import urllib.request
 
 from pocket_alembic import mail, page
 from pocket_alembic.server import serve
-
 from tests.util import ADMIN, ALLOWED, AgentCase
 
 INDEX_SECTIONS = ["start", "open", "public", "strip", "activity"]
@@ -543,7 +542,7 @@ class ViewerHint(ServerCase):
     """Zig 11-29: a visitor must see how notes get onto an Alembic."""
 
     def test_viewer_sees_the_hint_and_no_forms(self):
-        aid, okey, ckey = self.create(visibility="public")
+        aid, _okey, _ckey = self.create(visibility="public")
         status, html, _ = self.get(f"/a/{aid}")
         self.assertEqual(status, 200)
         self.assertIn("pa-viewer-hint", html)
@@ -551,7 +550,7 @@ class ViewerHint(ServerCase):
         self.assertNotIn("Add a note", html)
 
     def test_owner_sees_the_forms_and_no_hint(self):
-        aid, okey, ckey = self.create(visibility="public")
+        aid, okey, _ckey = self.create(visibility="public")
         status, html, _ = self.get(f"/a/{aid}", {"Cookie": f"pa_{aid}={okey}"})
         self.assertEqual(status, 200)
         self.assertIn("Add a note", html)
@@ -741,7 +740,7 @@ class HoneyCraneFixes(ServerCase):
         self.assertEqual(html.count('class="pa-btn pa-small pa-copy-key"'), 2)
 
     def test_stuck_is_in_the_json_and_retry_says_what_it_did(self):
-        aid, okey, _ = self.create(visibility="public")
+        aid, _okey, _ = self.create(visibility="public")
         self.assertIsNone(self.agent.alembic_json(aid, "owner")["stuck"])
         self.agent.alembics[aid]["stuck"] = "plan"
         self.assertEqual(self.agent.alembic_json(aid, "owner")["stuck"], "plan")
@@ -750,3 +749,69 @@ class HoneyCraneFixes(ServerCase):
             e["text"] for e in self.agent.alembics[aid].get("events", [])
         ]
         self.assertTrue(any("retried the stuck step plan" in t for t in texts), texts[-3:])
+
+
+class RandomizeAndTour(ServerCase):
+    """Zig 11-29: "random, random, random" and a guided tour for the owner."""
+
+    def test_start_form_has_randomize_and_the_links_hint(self):
+        _, html, _ = self.get("/")
+        self.assertIn('id="pa-random"', html)
+        self.assertIn("Surprise me", html)
+        self.assertIn(
+            "Add 1-3 links: the Alembic reads them raw and plans from them.",
+            html,
+        )
+        self.assertIn('<script defer src="/static/start.js">', html)
+        self.assertIn("Private: only its links open it", html)
+        self.assertIn('value="private" checked', html)
+
+    def test_examples_json_is_served_and_each_has_a_goal_and_links(self):
+        status, body, h = self.get("/static/examples.json")
+        self.assertEqual(status, 200)
+        self.assertIn("application/json", h["Content-Type"])
+        items = json.loads(body)
+        self.assertGreaterEqual(len(items), 12)
+        goals = set()
+        for x in items:
+            self.assertTrue(x["goal"].strip())
+            self.assertTrue(x["label"].strip())
+            self.assertLessEqual(len(x["goal"]), 400)
+            self.assertTrue(2 <= len(x["links"]) <= 3, x["label"])
+            for u in x["links"]:
+                self.assertTrue(u.startswith("https://"), u)
+            goals.add(x["goal"])
+        self.assertEqual(len(goals), len(items))
+
+    def test_the_scripts_are_served(self):
+        for name in ("start.js", "tour.js"):
+            status, body, h = self.get(f"/static/{name}")
+            self.assertEqual(status, 200, name)
+            self.assertIn("javascript", h["Content-Type"])
+            self.assertNotIn("innerHTML", body)
+
+    def test_owner_page_carries_the_tour_and_a_viewer_page_does_not(self):
+        aid, okey, _ = self.create(visibility="public")
+        _, owner, _ = self.get(f"/a/{aid}", {"Cookie": f"pa_{aid}={okey}"})
+        self.assertIn('<script defer src="/static/tour.js">', owner)
+        self.assertIn('id="pa-tour-open"', owner)
+        _, viewer, _ = self.get(f"/a/{aid}")
+        self.assertNotIn("tour.js", viewer)
+        self.assertNotIn("pa-tour-open", viewer)
+
+    def test_tour_targets_exist_on_the_owner_page(self):
+        aid, okey, _ = self.create(visibility="public")
+        _, owner, _ = self.get(f"/a/{aid}", {"Cookie": f"pa_{aid}={okey}"})
+        _, js, _ = self.get("/static/tour.js")
+        for sec in (
+            "sources",
+            "interview",
+            "comments",
+            "transmute",
+            "map",
+            "eject",
+            "versions",
+            "settings",
+        ):
+            self.assertIn(f'id="{sec}"', owner)
+            self.assertIn(f"'{sec}'", js)
