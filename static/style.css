@@ -612,6 +612,40 @@ td {
   width: auto;
   min-width: 10rem;
 }
+.pa-form .pa-comment-as {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  margin: 0.3rem 0 0.35rem;
+}
+.pa-form .pa-comment-as .pa-comment-name {
+  display: inline-block;
+  min-width: 0;
+  width: 10rem;
+  margin: 0;
+  font-size: 0.85rem;
+  padding: 0.15rem 0.4rem;
+  border: 1.5px solid var(--pa-ink-soft);
+  border-radius: var(--pa-radius-small);
+}
+.pa-comment-as-hint {
+  font-weight: 400;
+  color: var(--pa-ink-soft);
+}
+.pa-comment-row {
+  display: flex;
+  width: 100%;
+  gap: 0.4rem;
+  align-items: center;
+}
+.pa-comment-row .pa-comment-text-input {
+  margin-top: 0;
+}
+.pa-comment-form .pa-comment-text-input {
+  flex: 1;
+}
 .pa-thread-on {
   font-weight: bold;
   margin-bottom: 0;

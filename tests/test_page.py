@@ -797,6 +797,15 @@ class RandomizeAndTour(ServerCase):
             self.assertIn("javascript", h["Content-Type"])
             self.assertNotIn("innerHTML", body)
 
+    def test_comment_name_has_a_visible_label_apart_from_the_comment(self):
+        # Zig 11-29: "your name" looked like part of the comment box.
+        status, body, _ = self.get("/static/pa.js")
+        self.assertEqual(status, 200)
+        self.assertIn("'Comment as '", body)
+        self.assertIn("'pa-comment-name'", body)
+        self.assertNotIn("placeholder = 'your name'", body)
+        self.assertIn("localStorage.setItem('pa-name'", body)
+
     def test_owner_page_carries_the_tour_and_a_viewer_page_does_not(self):
         aid, okey, _ = self.create(visibility="public")
         _, owner, _ = self.get(f"/a/{aid}", {"Cookie": f"pa_{aid}={okey}"})

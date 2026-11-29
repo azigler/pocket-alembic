@@ -365,13 +365,19 @@
         ta.addEventListener('input', () => {
           drafts[on] = ta.value;
         });
-        var by = el('input');
+        ta.className = 'pa-comment-text-input';
+        ta.setAttribute('aria-label', 'Comment on ' + label);
+        var by = el('input', 'pa-comment-name');
         by.name = 'by';
         by.maxLength = 40;
-        by.placeholder = 'your name';
+        by.placeholder = 'optional';
+        by.autocomplete = 'nickname';
         by.value = localStorage.getItem('pa-name') || '';
+        var who = el('label', 'pa-comment-as', 'Comment as ');
+        add(who, by, el('small', 'pa-comment-as-hint', ' (remembered in this browser)'));
         var b = el('button', 'pa-btn pa-small', 'Comment');
-        add(f, ta, ' ', by, ' ', b);
+        add(f, who, el('span', 'pa-comment-row'));
+        add(f.lastChild, ta, ' ', b);
         f.addEventListener('submit', (ev) => {
           ev.preventDefault();
           if (!ta.value.trim()) return;
