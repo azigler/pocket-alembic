@@ -1,7 +1,13 @@
 # pocket-alembic
 
+![Pocket Alembic: Feed it a mess. Get a plan.](static/brand/og.png)
+
 Your own private Alembic, on your own Fly Sprite. Built for Fly.io
 Hacksgiving 2026.
+
+**Try it live:** https://pocket-alembic-bdidx.sprites.app (peek into the
+owner's public Alembics, press "Try this one yourself" on any of them, or
+start your own).
 
 ## What it is
 
