@@ -562,3 +562,26 @@ class SeedIndexJson(ServerCase):
             if self.agent.alembics[aid]["visibility"] == "public":
                 self.assertIn(aid, ids)
         self.assertTrue(ids)
+
+
+class LoginBackoff(ServerCase):
+    def test_failed_logins_lock_the_ip_out_with_doubling(self):
+        from tests.util import ADMIN
+
+        me = {"X-Forwarded-For": "2001:db8::51"}
+        other = {"X-Forwarded-For": "2001:db8::52"}
+        for _ in range(5):
+            self.assertEqual(self.post("/login", {"token": "nope"}, me)[0], 403)
+        status, _, h = self.post("/login", {"token": ADMIN}, me)
+        self.assertEqual(status, 429)  # locked out, even with the token
+        self.assertIn("Retry-After", h)
+        self.assertEqual(self.post("/login", {"token": ADMIN}, other)[0], 303)
+        rec = self.app._failed_logins["2001:db8::51"]
+        self.assertEqual(rec["lockout"], 60)
+        rec["until"] = 0  # the lockout ran out
+        for _ in range(5):
+            self.post("/login", {"token": "nope"}, me)
+        self.assertEqual(self.app._failed_logins["2001:db8::51"]["lockout"], 120)
+        self.app._failed_logins["2001:db8::51"]["until"] = 0
+        self.assertEqual(self.post("/login", {"token": ADMIN}, me)[0], 303)
+        self.assertNotIn("2001:db8::51", self.app._failed_logins)

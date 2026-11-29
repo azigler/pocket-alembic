@@ -73,6 +73,9 @@ ADMIN_COOKIE = "alembic_admin"
 FORM_MAX = 64_000
 WEBHOOK_MAX = 2_000_000
 BODY_SECONDS = 15  # wall-clock limit on reading any request body
+LOGIN_FAILS = 5  # failed /login tries from one IP before a lockout
+LOGIN_LOCK_SECONDS = 60  # the first lockout; each next one doubles
+LOGIN_LOCK_MAX = 86_400
 KEEPALIVE = 15
 STREAM_SECONDS = 600
 PAGE_CSP = (
@@ -119,6 +122,38 @@ class App:
                 return False
             self._streams_by_ip[ip] = n + 1
             return True
+
+    def login_wait(self, ip):
+        """Seconds this IP must still wait before a /login try (0 = none)."""
+        with self._ip_lock:
+            r = self._failed_logins.get(ip)
+            return max(0, int(r["until"] - time.monotonic())) if r else 0
+
+    def login_failed(self, ip):
+        """Count a failed /login. LOGIN_FAILS in a row lock the IP out for
+        LOGIN_LOCK_SECONDS, doubling with each further lockout."""
+        now = time.monotonic()
+        with self._ip_lock:
+            if len(self._failed_logins) > 10_000:  # forget idle records
+                self._failed_logins = {
+                    k: v
+                    for k, v in self._failed_logins.items()
+                    if v["until"] > now
+                }
+            r = self._failed_logins.setdefault(
+                ip, {"fails": 0, "until": 0.0, "lockout": 0}
+            )
+            r["fails"] += 1
+            if r["fails"] >= LOGIN_FAILS:
+                r["lockout"] = min(
+                    r["lockout"] * 2 or LOGIN_LOCK_SECONDS, LOGIN_LOCK_MAX
+                )
+                r["until"] = now + r["lockout"]
+                r["fails"] = 0
+
+    def login_ok(self, ip):
+        with self._ip_lock:
+            self._failed_logins.pop(ip, None)
 
     def stream_leave(self, ip):
         with self._ip_lock:
@@ -733,16 +768,27 @@ def make_handler(app):
                 return self._send(403, "owner actions are off", "text/plain")
             secure = self._secure()
             if path == "/login":
-                if hmac.compare_digest(
+                ip = self._client_ip()
+                wait = app.login_wait(ip)
+                if wait:
+                    return self._send(
+                        429,
+                        "too many wrong tokens; wait and try again",
+                        "text/plain",
+                        {"Retry-After": str(wait)},
+                    )
+                if not hmac.compare_digest(
                     form.get("token", ""), app.cfg.admin_token
                 ):
-                    return self._redirect(
-                        "/",
-                        {
-                            "Set-Cookie": f"{ADMIN_COOKIE}={app.cookie_value()}; HttpOnly; SameSite=Strict; Path=/{secure}"
-                        },
-                    )
-                return self._send(403, "wrong token", "text/plain")
+                    app.login_failed(ip)
+                    return self._send(403, "wrong token", "text/plain")
+                app.login_ok(ip)
+                return self._redirect(
+                    "/",
+                    {
+                        "Set-Cookie": f"{ADMIN_COOKIE}={app.cookie_value()}; HttpOnly; SameSite=Strict; Path=/{secure}"
+                    },
+                )
             if path == "/logout":
                 return self._redirect(
                     "/",

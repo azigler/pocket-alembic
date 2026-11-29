@@ -381,7 +381,9 @@ The v1 state is kept as `data/state.v1.json`, without the sender address.
   with no Authorization header; the gateway attaches the key.
 - The one local secret is `ALEMBIC_ADMIN_TOKEN`. A login sets an
   HttpOnly, SameSite=Strict cookie (an HMAC of the token). It also keys
-  the stored digests of Alembic keys.
+  the stored digests of Alembic keys. Five wrong tokens in a row from one
+  client IP lock that IP out of `/login` for 60 s (429), doubling with
+  each further lockout (at most a day); a right token clears the count.
 - Every POST checks the origin (the Origin header and Sec-Fetch-Site),
   then the key cookie, or the admin cookie for owner-wide actions. Form
   bodies are capped at 64 KB; IDs are checked against their format on
