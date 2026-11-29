@@ -65,6 +65,48 @@ class FakeCapture:
         }
 
 
+class PacedCapture:
+    """Space scrapes out and retry on HTTP 429 (Firecrawl rate limit).
+
+    Seen live 2026-11-29: a burst of seed scrapes got 429 after the first
+    ten or so. pace = seconds between scrapes; backoff = waits before each
+    retry of a 429. sleep is injectable for tests.
+    """
+
+    def __init__(self, inner, pace=6.5, backoff=(20, 40, 60, 90), sleep=None):
+        import time
+
+        self.inner = inner
+        self.pace = pace
+        self.backoff = tuple(backoff)
+        self.sleep = sleep or time.sleep
+        self._last = None
+        self._clock = time.monotonic
+        self.retries = 0
+
+    @property
+    def configured(self):
+        return getattr(self.inner, "configured", True)
+
+    def scrape(self, url):
+        from .gateway import GatewayError
+
+        waits = list(self.backoff)
+        while True:
+            if self._last is not None and self.pace > 0:
+                gap = self.pace - (self._clock() - self._last)
+                if gap > 0:
+                    self.sleep(gap)
+            self._last = self._clock()
+            try:
+                return self.inner.scrape(url)
+            except GatewayError as e:
+                if getattr(e, "status", None) != 429 or not waits:
+                    raise
+                self.retries += 1
+                self.sleep(waits.pop(0))
+
+
 class CachedCapture:
     """One scrape per distinct URL in a run, however many seeds share it."""
 

@@ -30,6 +30,7 @@ from pocket_alembic.seeds import (  # noqa: E402
     CHECKPOINT_NAME,
     CachedCapture,
     FakeCapture,
+    PacedCapture,
     load_seeds,
 )
 
@@ -49,6 +50,12 @@ def main(argv=None):
         "--no-fetch", action="store_true", help="fake captures, no Firecrawl"
     )
     ap.add_argument("--no-checkpoint", action="store_true")
+    ap.add_argument(
+        "--pace",
+        type=float,
+        default=6.5,
+        help="seconds between live scrapes; 429s are retried with backoff",
+    )
     args = ap.parse_args(argv)
 
     env = dict(os.environ)
@@ -80,6 +87,8 @@ def main(argv=None):
                 file=sys.stderr,
             )
             return 2
+    if not args.no_fetch:
+        inner = PacedCapture(inner, pace=args.pace)
     cap = CachedCapture(inner)
     with open(args.seeds) as f:
         seeds = json.load(f)["seeds"]

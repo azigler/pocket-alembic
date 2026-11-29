@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import time
+import unittest
 
 from pocket_alembic.seeds import CachedCapture, FakeCapture, load_seeds
 
@@ -298,3 +299,42 @@ class RippleLive(ServerCase):
         self.assertIn(b'"plan"', buf)
         _, body, _ = self.get(f"/a/{nid}.json", friend)
         self.assertEqual(json.loads(body)["stage"], "flux")
+
+
+class Paced(unittest.TestCase):
+    """Seen live 2026-11-29: Firecrawl answered 429 to a burst of seed scrapes."""
+
+    def test_429_is_retried_with_backoff_then_succeeds(self):
+        from pocket_alembic.gateway import GatewayError
+        from pocket_alembic.seeds import PacedCapture
+
+        calls, waits = [], []
+
+        class Flaky:
+            def scrape(self, url):
+                calls.append(url)
+                if len(calls) <= 2:
+                    raise GatewayError(429, "rate limited", url)
+                return {"rawHtml": "<p>ok</p>", "markdown": "ok", "metadata": {}}
+
+        cap = PacedCapture(Flaky(), pace=0, backoff=(1, 2, 3), sleep=waits.append)
+        self.assertEqual(cap.scrape("https://example.com/a")["markdown"], "ok")
+        self.assertEqual(waits, [1, 2])
+        self.assertEqual(cap.retries, 2)
+
+    def test_other_errors_and_exhausted_retries_raise(self):
+        from pocket_alembic.gateway import GatewayError
+        from pocket_alembic.seeds import PacedCapture
+
+        class Always:
+            def __init__(self, status):
+                self.status = status
+
+            def scrape(self, url):
+                raise GatewayError(self.status, "no", url)
+
+        with self.assertRaises(GatewayError):
+            PacedCapture(Always(500), pace=0, sleep=lambda s: None).scrape("u")
+        with self.assertRaises(GatewayError):
+            PacedCapture(Always(429), pace=0, backoff=(1,), sleep=lambda s: None).scrape("u")
+
