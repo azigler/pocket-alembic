@@ -90,6 +90,9 @@ class SpriteCheckpoints:
         data = json.loads(raw or "[]")
         if isinstance(data, dict):  # tolerate {"checkpoints": [...]}
             data = data.get("checkpoints", [])
+        # Live shape (2026-11-29): a bare list, newest first, led by a
+        # pseudo entry {"id": "Current"} for the running state. It is not a
+        # checkpoint you can restore, so it is dropped.
         return [
             {
                 "id": c.get("id", ""),
@@ -97,6 +100,7 @@ class SpriteCheckpoints:
                 "create_time": c.get("create_time", ""),
             }
             for c in data
+            if c.get("id") and c.get("id") != "Current"
         ]
 
     def create(self, comment):

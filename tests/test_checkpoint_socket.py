@@ -115,6 +115,16 @@ class SocketCheckpoints(unittest.TestCase):
         self.assertEqual([c["id"] for c in items], ["v1", "v0"])
         self.assertEqual(items[0]["comment"], "v1-q1-scope #cc22dd")
 
+    def test_list_drops_current_pseudo_entry(self):
+        # Live shape seen on a Sprite (2026-11-29): newest first, led by
+        # {"id": "Current"} for the running state, which is not restorable.
+        self.store["items"][:] = [
+            {"id": "Current", "create_time": "t2", "is_auto": False},
+            {"id": "v1", "create_time": "t2", "comment": "v1-q1 #ab", "is_auto": False},
+            {"id": "v0", "create_time": "t1", "comment": "initial checkpoint", "is_auto": False},
+        ]
+        self.assertEqual([c["id"] for c in self.cp.list()], ["v1", "v0"])
+
     def test_error_event_raises(self):
         self.store["fail"] = True
         with self.assertRaises(CheckpointError):

@@ -168,16 +168,18 @@ Checked on 2026-11-29 from inside the Sprite, through the gateway:
   cannot read the inbox record (403, no `inbox_read`). So the connector
   check lists one message instead.
 - **The OpenRouter model id** `openai/gpt-4o-mini` is in `/v1/models`.
+- **Checkpoints.** The socket's `GET /v1/checkpoints` returns a bare list,
+  newest first, led by a pseudo entry `{"id": "Current"}`; the client drops
+  it. A create from a second process on the Sprite took 0.1 s and the
+  running service kept its pid: the create did not stop it.
 
 Still open, each behind one function or one env value:
 
-- **Checkpoint from inside the running service.** The create stream example
-  includes "Stopping services...". If that stops this service mid-request,
-  the agent resumes on restart: the pending step is saved first, and the
+- **Checkpoint from inside the service process itself.** Checked from a
+  second process only. If a create ever stops the service mid-request, the
+  agent resumes on restart: the pending step is saved first, and the
   checkpoint is matched by its comment (`v<N>-<qid> #<nonce>`), so it is
   never taken twice.
-- **The `sprite-env checkpoints list` socket shape.** The client accepts a
-  bare list or `{"checkpoints": [...]}`.
 - **Inbound mail.** The agent polls the inbox every `ALEMBIC_POLL_SECONDS`
   and on each page load. A webhook is optional and needs a public URL.
 
