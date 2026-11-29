@@ -209,7 +209,7 @@ class _Handler(BaseHTTPRequestHandler):
                     },
                 )
         if provider == "openrouter":
-            if rest == "/api/v1/key":
+            if rest == "/v1/key":
                 return self._send(
                     200,
                     {
@@ -220,7 +220,7 @@ class _Handler(BaseHTTPRequestHandler):
                         }
                     },
                 )
-            if rest == "/api/v1/chat/completions":
+            if rest == "/v1/chat/completions":
                 prompt = body["messages"][0]["content"]
                 return self._send(
                     200,

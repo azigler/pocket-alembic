@@ -155,23 +155,22 @@ It needs `gitleaks` on the PATH and fails closed without it.
 | Firecrawl scrape (`rawHtml`, `markdown`) and the forwarded paths | https://docs.firecrawl.dev/api-reference/endpoint/scrape, https://fly.io/sprites/ecosystem/ |
 | OpenRouter chat completions, current key | https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion, https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key |
 
-## Unverified until the live Sprite test
+## Checked on the live Sprite, and what is still open
 
-Each of these sits behind one function or one env value, so a fix is a
-config change, not a rewrite.
+Checked on 2026-11-29 from inside the Sprite, through the gateway:
 
-- **Provider path prefixes after the connection id.** OpenRouter defaults
-  to `/api/v1` and AgentMail to `/v0` (`OPENROUTER_PATH_PREFIX`,
-  `AGENTMAIL_PATH_PREFIX`). The Sprites OpenAPI example
-  (`/v1/gateway/slack/conn_abc123/auth.test`) suggests the gateway already
-  includes some of the provider's base path. Firecrawl's paths
-  (`/v2/scrape`, `/v2/team/credit-usage`) come from the connector doc.
-- **Provider keys in the path.** `openrouter` is in the docs. `agentmail`
-  and `firecrawl` are guessed from the catalog names (`AGENTMAIL_PROVIDER`,
-  `FIRECRAWL_PROVIDER`).
-- **AgentMail through the gateway.** The connector doc says "Email resources
-  only, with polling for incoming mail". Reading and sending messages
-  should work; webhook setup is done in the AgentMail console.
+- **Provider keys and path prefixes.** `/v1/gateway/list` lists the
+  connections as `agentmail`, `firecrawl` and `openrouter`. Each
+  connection's `usage_snippet` gives the prefix after the connection id:
+  AgentMail `/v0`, Firecrawl `/v2/...` (no prefix value), OpenRouter `/v1`
+  (not `/api/v1`: `/v1/key` answered 200 and `/api/v1/key` answered 404).
+- **AgentMail key scope.** An inbox-scoped key lists messages (200) but
+  cannot read the inbox record (403, no `inbox_read`). So the connector
+  check lists one message instead.
+- **The OpenRouter model id** `openai/gpt-4o-mini` is in `/v1/models`.
+
+Still open, each behind one function or one env value:
+
 - **Checkpoint from inside the running service.** The create stream example
   includes "Stopping services...". If that stops this service mid-request,
   the agent resumes on restart: the pending step is saved first, and the
@@ -179,8 +178,8 @@ config change, not a rewrite.
   never taken twice.
 - **The `sprite-env checkpoints list` socket shape.** The client accepts a
   bare list or `{"checkpoints": [...]}`.
-- **The OpenRouter model id** (`OPENROUTER_MODEL`, default
-  `openai/gpt-4o-mini`). Check that it exists when you deploy.
+- **Inbound mail.** The agent polls the inbox every `ALEMBIC_POLL_SECONDS`
+  and on each page load. A webhook is optional and needs a public URL.
 
 ## Layout
 

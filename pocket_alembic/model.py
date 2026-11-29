@@ -11,11 +11,11 @@ OpenRouter API (server https://openrouter.ai/api/v1):
   GET  /key   (limit, limit_remaining, usage of the current key)
        https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key
 
-UNVERIFIED: the provider path prefix after the connection id. The Slack
-example in the Sprites OpenAPI ("/v1/gateway/slack/conn_abc123/auth.test")
-shows the gateway origin already includes the provider's base path for
-Slack, so OpenRouter may want "/api/v1" or "/v1" or "". The default is
-"/api/v1"; OPENROUTER_PATH_PREFIX overrides it after the live check.
+Through the gateway the prefix after the connection id is "/v1", not
+"/api/v1": the connector's usage_snippet shows
+".../openrouter/<connection id>/v1/chat/completions", and on the live
+Sprite GET .../v1/key answered 200 while .../api/v1/key answered 404.
+OPENROUTER_PATH_PREFIX overrides it.
 
 Prompts live in prompts/*.txt as plain files. Placeholders are {{name}}.
 """

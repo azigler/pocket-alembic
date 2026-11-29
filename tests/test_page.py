@@ -101,9 +101,9 @@ class Page(ServerCase):
 
     def test_strip_checks_on_every_load(self):
         self.get("/")
-        n1 = sum(1 for m, p in self.world.calls if p.endswith("/api/v1/key"))
+        n1 = sum(1 for m, p in self.world.calls if p.endswith("/v1/key"))
         self.get("/")
-        n2 = sum(1 for m, p in self.world.calls if p.endswith("/api/v1/key"))
+        n2 = sum(1 for m, p in self.world.calls if p.endswith("/v1/key"))
         self.assertEqual(n2, n1 + 1)
         self.world.fail.add("agentmail")
         _, html, _ = self.get("/")

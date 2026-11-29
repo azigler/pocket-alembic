@@ -58,10 +58,10 @@ class Config:
     agentmail_conn: str = ""
     firecrawl_conn: str = ""
     openrouter_conn: str = ""
-    # Provider path prefixes after the connection id. UNVERIFIED for
-    # AgentMail and OpenRouter until the live Sprite test; see README.
+    # Provider path prefixes after the connection id. Verified on the live
+    # Sprite against each connector's usage_snippet (see README).
     agentmail_prefix: str = "/v0"
-    openrouter_prefix: str = "/api/v1"
+    openrouter_prefix: str = "/v1"
     firecrawl_prefix: str = ""
 
     # Model.
@@ -101,7 +101,7 @@ class Config:
             firecrawl_conn=e.get("FIRECRAWL_CONNECTION_ID", ""),
             openrouter_conn=e.get("OPENROUTER_CONNECTION_ID", ""),
             agentmail_prefix=e.get("AGENTMAIL_PATH_PREFIX", "/v0"),
-            openrouter_prefix=e.get("OPENROUTER_PATH_PREFIX", "/api/v1"),
+            openrouter_prefix=e.get("OPENROUTER_PATH_PREFIX", "/v1"),
             firecrawl_prefix=e.get("FIRECRAWL_PATH_PREFIX", ""),
             openrouter_model=e.get("OPENROUTER_MODEL", "openai/gpt-4o-mini"),
             max_tokens=_int(e.get("OPENROUTER_MAX_TOKENS"), 1200),

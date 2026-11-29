@@ -10,11 +10,11 @@ AgentMail API docs (provider paths, appended after the connection id):
   inbox: GET  /v0/inboxes/{inbox_id}
          https://docs.agentmail.to/api-reference/inboxes/get
 
-UNVERIFIED: whether the gateway expects the "/v0" version segment after
-the connection id (the AgentMail connector doc on fly.io/sprites/ecosystem
-says "Email resources only, with polling for incoming mail" but shows no
-path). AGENTMAIL_PATH_PREFIX sets it; scripts/discover-gateway.sh prints
-the connector's usage_snippet on the Sprite so the live step can confirm.
+Verified on the live Sprite: the gateway wants the "/v0" segment after the
+connection id (the connector's usage_snippet shows
+".../agentmail/<connection id>/v0/inboxes/INBOX_ID/messages"), and an
+inbox-scoped key lists messages (200) but cannot read the inbox record
+(403, no 'inbox_read'). AGENTMAIL_PATH_PREFIX overrides the prefix.
 
 Relay safety:
   * Inbound: only From addresses on the allowlist are read. AgentMail's
@@ -174,8 +174,15 @@ class Mail:
         return "/inboxes/" + urllib.parse.quote(self.inbox, safe="") + rest
 
     def check(self):
-        """Live connector check: read the inbox record (sends nothing)."""
-        status, _ = self.c.request("GET", self._inbox_path(), timeout=8)
+        """Live connector check: list one message (sends nothing).
+
+        An inbox-scoped AgentMail key may lack 'inbox_read', so reading the
+        inbox record answers 403 even when mail works. Listing messages
+        needs only the permissions the agent uses anyway.
+        """
+        status, _ = self.c.request(
+            "GET", self._inbox_path("/messages"), query={"limit": 1}, timeout=8
+        )
         return status
 
     def list_received(self, limit=20):
