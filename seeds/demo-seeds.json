@@ -180,7 +180,7 @@
           ],
           "pick": "A",
           "why": "The heat load drops after the envelope work. Sizing to the old furnace often gives a unit that is too big.",
-          "answer": "A",
+          "answer": "After sealing and insulation, from a Manual J load calculation",
           "answer_letter": "A",
           "status": "answered"
         },
@@ -308,7 +308,7 @@
           ],
           "pick": "A",
           "why": "The padlocks, chest and UV pen already fit, and costumes cost almost nothing.",
-          "answer": "A",
+          "answer": "Pirate ship",
           "answer_letter": "A",
           "status": "answered"
         },
@@ -354,7 +354,7 @@
           ],
           "pick": "A",
           "why": "No one is ever locked in, and the payoff is inside the chest.",
-          "answer": "A",
+          "answer": "The chest opens: treasure stickers and a photo prop",
           "answer_letter": "A",
           "status": "answered"
         },
@@ -696,7 +696,7 @@
           ],
           "pick": "A",
           "why": "With a 7- and a 10-year-old, charge stops double as breaks, and a 3-hour cap keeps most legs inside one charge.",
-          "answer": "A",
+          "answer": "3 hours or less, with a charge stop at lunch or a playground",
           "answer_letter": "A",
           "status": "answered"
         },
@@ -842,7 +842,7 @@
           ],
           "pick": "A",
           "why": "A failing drive may survive only a few reads, so one careful image becomes the copy you work from. Choose C if ddrescue stalls.",
-          "answer": "A",
+          "answer": "Image it once with ddrescue, then work only from the image",
           "answer_letter": "A",
           "status": "answered"
         },
@@ -888,7 +888,7 @@
           ],
           "pick": "A",
           "why": "Same-hash copies are safe to remove by script; resized or edited copies need eyes.",
-          "answer": "A",
+          "answer": "Delete exact duplicates (same hash) by script; flag near-duplicates for a person",
           "answer_letter": "A",
           "status": "answered"
         },
@@ -1292,7 +1292,7 @@
           ],
           "pick": "A",
           "why": "For drive-by contributors on a small tool, short and permissive is the common choice. Pick B if a patent grant matters to you.",
-          "answer": "A",
+          "answer": "MIT: short and permissive",
           "answer_letter": "A",
           "status": "answered"
         },
@@ -1315,7 +1315,7 @@
           ],
           "pick": "A",
           "why": "Most first pull requests are small fixes from users, so a 5-minute setup and small labelled issues matter most.",
-          "answer": "A",
+          "answer": "A user who hit a bug and wants to fix it in an hour",
           "answer_letter": "A",
           "status": "answered"
         },
@@ -1357,7 +1357,7 @@
           ],
           "pick": "A",
           "why": "Semantic Versioning says 0.y.z means anything may change; 1.0.0 is a promise about the flags.",
-          "answer": "A",
+          "answer": "Ship 0.1.0 now; 1.0.0 when the flags have not changed for 30 days",
           "answer_letter": "A",
           "status": "answered"
         }
@@ -1742,7 +1742,7 @@
           ],
           "pick": "A",
           "why": "The oven timeline only fits if the pies and the mash leave it, and hot sides from guests arrive at random times.",
-          "answer": "A",
+          "answer": "Pies bake Friday; mash holds in Priya's slow cooker; green beans and gravy go on the stove",
           "answer_letter": "A",
           "status": "answered"
         },
