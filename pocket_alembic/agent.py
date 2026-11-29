@@ -37,7 +37,14 @@ from .checkpoint import CheckpointError
 from .gateway import GatewayError
 from .ids import new_id, valid_id
 from .loop import before_reopen, validate_reread
-from .model import first_json_object, load_prompt
+from .model import (
+    FIELD_MAX,
+    GOAL_MAX,
+    SOURCE_MAX,
+    clip,
+    first_json_object,
+    load_prompt,
+)
 from .plangraph import (
     eject_json,
     eject_md,
@@ -49,7 +56,7 @@ from .plangraph import (
 )
 
 MAX_ATTEMPTS = 3
-SOURCE_CHARS = 4000
+SOURCE_CHARS = SOURCE_MAX  # one source's text in a plan prompt
 TEXT_MAX = 2000
 NAME_MAX = 40
 STEPS = ("capture", "plan", "checkpoint", "ask")
@@ -1344,13 +1351,17 @@ class Agent:
                 except FileNotFoundError:
                     pass
             out.append(
-                f"[S{s['n']}] {s['url']} (status {s.get('status')})\n{body}"
+                f"[S{s['n']}] {clip(s['url'], 300)} (status {s.get('status')})\n"
+                + clip(body, SOURCE_CHARS)
             )
         return "\n\n".join(out) or "(no sources)"
 
     @staticmethod
     def _details_for_prompt(a):
-        lines = [f"- from {d['by']}: {d['text']}" for d in a["details"]]
+        lines = [
+            f"- from {d['by']}: {clip(d['text'], FIELD_MAX)}"
+            for d in a["details"]
+        ]
         return "\n".join(lines) or "(none)"
 
     @staticmethod
@@ -1364,12 +1375,15 @@ class Agent:
                 if q.get("answer_letter")
                 else q["answer"]
             )
-            lines.append(f"{q['qid']}: {q['text']}\nAnswer: {ans}")
+            lines.append(
+                f"{q['qid']}: {clip(q['text'], FIELD_MAX)}\n"
+                f"Answer: {clip(ans, FIELD_MAX)}"
+            )
         return "\n\n".join(lines) or "(none yet)"
 
     @staticmethod
     def _goal_text(a):
-        t, g = a["title"], a["goal"]["text"]
+        t, g = clip(a["title"], 120), clip(a["goal"]["text"], GOAL_MAX)
         if a.get("via") == "page" or g.startswith(t.rstrip(".")):
             return g
         return f"{t}\n\n{g}"
@@ -1392,7 +1406,9 @@ class Agent:
                     else f"step {on['ref']}"
                 )
             )
-            lines.append(f"- {c['id']} {c['by']} on {where}: {c['text']}")
+            lines.append(
+                f"- {c['id']} {c['by']} on {where}: {clip(c['text'], FIELD_MAX)}"
+            )
         return "\n".join(lines) or "(none)"
 
     @staticmethod
@@ -1404,8 +1420,9 @@ class Agent:
             h = q["history"][-1]
             lines.append(
                 f"{q['qid']} ({q['status'].upper()}): {q['text']}\n"
-                f"  before: {h.get('text_before')} / answer {h.get('answer_before')}\n"
-                f"  why it changed: {h.get('why_changed')}"
+                f"  before: {clip(h.get('text_before'), FIELD_MAX)}"
+                f" / answer {clip(h.get('answer_before'), FIELD_MAX)}\n"
+                f"  why it changed: {clip(h.get('why_changed'), FIELD_MAX)}"
             )
         return "\n".join(lines) or "(none)"
 
@@ -1419,7 +1436,7 @@ class Agent:
             ans = q.get("answer")
             lines.append(
                 f"{q['qid']} [{q.get('status')}] {q['text']} {opts}"
-                + (f"\n  answer: {ans}" if ans else "")
+                + (f"\n  answer: {clip(ans, FIELD_MAX)}" if ans else "")
             )
         return "\n".join(lines) or "(no questions yet)"
 
@@ -1435,7 +1452,10 @@ class Agent:
                         body = re.sub(r"\s+", " ", f.read(chars))
                 except FileNotFoundError:
                     pass
-            out.append(f"[S{s['n']}] {s['url']} {s.get('title', '')}\n  {body}")
+            out.append(
+                f"[S{s['n']}] {clip(s['url'], 300)} {clip(s.get('title', ''), 200)}"
+                f"\n  {clip(body, chars)}"
+            )
         return "\n".join(out) or "(no sources)"
 
     def _plan_from_reply(self, a, reply, last_try):

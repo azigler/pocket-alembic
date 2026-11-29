@@ -29,12 +29,52 @@ PROMPT_DIR = os.path.join(
 )
 
 
+# Size caps on what goes into one prompt (characters). A user field is
+# cut at FIELD_MAX (GOAL_MAX for the goal), one source's text at
+# SOURCE_MAX, and the whole prompt at PROMPT_MAX: when the values are too
+# big together, the biggest ones are cut first, so a short value (the
+# answers, say) is always kept whole.
+FIELD_MAX = 1000
+GOAL_MAX = 2000
+SOURCE_MAX = 3000
+PROMPT_MAX = 40_000
+_PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
+
+
+def clip(text, limit):
+    """Cut text to limit characters, marking the cut."""
+    text = str(text if text is not None else "")
+    if len(text) <= limit:
+        return text
+    mark = " [...truncated]"
+    if limit <= len(mark):
+        return text[: max(0, limit)]
+    return text[: limit - len(mark)] + mark
+
+
+def _fit(values, budget):
+    """Cut the values so their total length fits the budget: each value
+    gets an equal share of what is left, smallest first (water filling)."""
+    out = {}
+    left = max(0, budget)
+    items = sorted(values.items(), key=lambda kv: len(kv[1]))
+    for i, (k, v) in enumerate(items):
+        share = left // (len(items) - i)
+        out[k] = clip(v, share)
+        left -= len(out[k])
+    return out
+
+
 def load_prompt(name, **values):
+    """Fill {{name}} placeholders in ONE pass: a value is never searched
+    for placeholders, so user text that says "{{details}}" stays literal."""
     with open(os.path.join(PROMPT_DIR, name + ".txt")) as f:
         text = f.read()
-    for k, v in values.items():
-        text = text.replace("{{" + k + "}}", str(v))
-    return text
+    used = set(_PLACEHOLDER.findall(text))
+    vals = {k: str(v) for k, v in values.items() if k in used}
+    room = PROMPT_MAX - len(_PLACEHOLDER.sub("", text))
+    vals = _fit(vals, room)
+    return _PLACEHOLDER.sub(lambda m: vals.get(m.group(1), m.group(0)), text)
 
 
 def first_json_object(text):
