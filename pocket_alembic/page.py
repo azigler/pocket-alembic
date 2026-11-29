@@ -165,7 +165,7 @@ def _social(title, path="/", description=SITE_DESCRIPTION):
     )
 
 
-def _head(title, page, extra_attrs="", social=None):
+def _head(title, page, extra_attrs="", social=None, scripts=()):
     css = ['<link rel="stylesheet" href="/static/style.css">']
     css += [
         f'<link rel="stylesheet" href="/static/kit/{n}">'
@@ -178,6 +178,7 @@ def _head(title, page, extra_attrs="", social=None):
         if kit_present(n)
     ]
     js.append('<script defer src="/static/pa.js"></script>')
+    js += [f'<script defer src="/static/{n}"></script>' for n in scripts]
     return (
         "<!doctype html><html lang=en><head><meta charset=utf-8>"
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -210,7 +211,10 @@ FOOT = (
 
 def render_index(agent, strip, admin, actions_enabled, notice=""):
     cfg = agent.cfg
-    out = [_head("Pocket Alembic", "index"), _masthead()]
+    out = [
+        _head("Pocket Alembic", "index", scripts=("start.js",)),
+        _masthead(),
+    ]
     out.append(
         '<section id="hero" class="pa-hero"><h1 class="pa-hero-title">'
         '<span class="pa-hero-line">Feed it a mess.</span> '
@@ -239,11 +243,14 @@ def render_index(agent, strip, admin, actions_enabled, notice=""):
     # start
     out.append(
         '<section id="start" class="pa-card"><h2>Start an Alembic</h2>'
+        '<p class="pa-hint pa-random-row"><button type="button" id="pa-random" class="pa-btn pa-small" hidden>'
+        "Surprise me</button> <span id=\"pa-random-note\" role=\"status\"></span></p>"
         '<form method="post" action="/new" class="pa-form pa-start">'
         '<label>Your idea or goal<textarea name="idea" rows="4" maxlength="2000" required'
         ' placeholder="A messy idea, a goal, a question. One line is enough."></textarea></label>'
-        '<label>Links (optional, one per line)<textarea name="links" rows="3" maxlength="4000"'
-        ' placeholder="https://..."></textarea></label>'
+        '<label>Links (one per line)<textarea name="links" rows="3" maxlength="4000"'
+        ' placeholder="https://..." aria-describedby="pa-links-hint"></textarea></label>'
+        '<p id="pa-links-hint" class="pa-hint">Add 1-3 links: the Alembic reads them raw and plans from them.</p>'
         '<fieldset class="pa-vis"><legend>Who can see it</legend>'
         '<label><input type="radio" name="visibility" value="private" checked> Private: only its links open it</label>'
         '<label><input type="radio" name="visibility" value="public"> Public: listed on this page</label>'
@@ -390,6 +397,7 @@ def render_alembic(agent, aid, role, reveal=None, admin=False):
                 else "Pocket Alembic",
                 f"/a/{aid}" if a["visibility"] == "public" else "/",
             ),
+            scripts=("tour.js",) if role == "owner" else (),
         ),
         _masthead(),
     ]
@@ -399,7 +407,13 @@ def render_alembic(agent, aid, role, reveal=None, admin=False):
         f'<p class="pa-badges"><span id="pa-vis" class="pa-badge vis-{_e(a["visibility"])}">{_e(a["visibility"])}</span>'
         f' <span id="pa-stage" class="pa-badge stage-{_e(a["stage"])}">{_e(a["stage"])}</span>'
         f' <span class="pa-badge role-{_e(role)}">you: {_e(role)}</span>'
-        ' <span id="pa-live" class="pa-live" title="live updates">live</span></p>'
+        ' <span id="pa-live" class="pa-live" title="live updates">live</span>'
+        + (
+            ' <button type="button" id="pa-tour-open" class="pa-tour-open" hidden>Tour</button>'
+            if role == "owner"
+            else ""
+        )
+        + "</p>"
         f'<pre id="pa-goal" class="pa-goal">{_e(a["goal"]["text"])}</pre></section>'
     )
     if reveal:

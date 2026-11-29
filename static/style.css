@@ -733,3 +733,98 @@ html body .pa-comment .pa-comment-at.pa-comment-at {
 html body .pa-pick-tag.pa-pick-tag {
   color: #17604a;
 }
+
+/* Start form: the "Surprise me" row */
+.pa-random-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 0.75rem;
+}
+.pa-random-row [hidden],
+.pa-tour-open[hidden],
+.pa-tour [hidden] {
+  display: none !important;
+}
+
+/* The owner's tour: a tip box that walks the sections, one at a time.
+ * It sits at the bottom edge, so the highlighted section stays visible
+ * above it; on a phone it is a short sheet across the bottom. */
+.pa-tour-open {
+  margin-left: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pa-sky-deep, var(--pa-sky));
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pa-tour-hl {
+  outline: 4px solid var(--pa-copper);
+  outline-offset: 5px;
+  border-radius: 10px;
+  scroll-margin-top: 0.75rem;
+  transition: outline-color 0.2s;
+}
+.pa-tour {
+  position: fixed;
+  z-index: 60;
+  right: 1rem;
+  bottom: 1rem;
+  width: min(23rem, calc(100vw - 2rem));
+  max-height: 45vh;
+  overflow: auto;
+  padding: 0.8rem 1rem 0.9rem;
+  background: var(--pa-card);
+  color: var(--pa-ink);
+  border: 3px solid var(--pa-ink);
+  border-radius: 12px 4px 10px 5px / 5px 10px 4px 12px;
+  box-shadow: 4px 5px 0 var(--pa-ink);
+}
+.pa-tour:focus {
+  outline: 3px solid var(--pa-sky-deep, var(--pa-sky));
+  outline-offset: 2px;
+}
+.pa-tour-count {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--pa-ink-soft);
+}
+.pa-tour-title {
+  margin: 0.1rem 0 0.3rem;
+  font-size: 1.1rem;
+}
+.pa-tour-text {
+  margin: 0 0 0.7rem;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+.pa-tour-row {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+.pa-tour-skip {
+  margin-right: auto;
+}
+@media (max-width: 600px) {
+  .pa-tour {
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    width: auto;
+    max-height: 38vh;
+    padding: 0.6rem 0.8rem 0.7rem;
+  }
+  .pa-tour-text {
+    margin-bottom: 0.5rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pa-tour-hl {
+    transition: none;
+  }
+}
