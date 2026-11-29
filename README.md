@@ -1,75 +1,176 @@
 # pocket-alembic
 
-A personal agent on a Fly Sprite: goal in, sourced plan out, versioned by
-Sprite checkpoint. Built for Fly.io Hacksgiving 2026.
+Your own private Alembic, on your own Fly Sprite. Built for Fly.io
+Hacksgiving 2026.
 
 ## What it is
 
-You email the agent a goal with a few links. It captures each link raw,
-then interviews you by email, one question at a time. Each question has
-2-3 options, the agent's own pick, and one line on why. Your reply is the
-answer. After every answer the agent rewrites the plan and takes a Sprite
-checkpoint, so each version of the plan is a real, restorable snapshot of
-the machine.
+A Sprite is a small computer that belongs to one person. This repo turns
+one into a personal agent: an **Alembic**. You give it a messy pile of
+links and ideas. It captures each link raw, interviews you on its page
+one question at a time, and distills a plan you can check. Every version
+of the plan is a checkpoint you can rewind.
 
-It is built on Sprites connectors: zero keys on the box, a live connector
-check on the page, and approve / edit / decline before anything goes out.
-Two things set it apart:
+It is a personal tool, not a hosted service. The Sprite owner holds the
+admin token and owns every Alembic on the Sprite. The demo is a peek into
+the owner's Alembics: the public ones are listed on the index, each at
+its own stage. Visitors may start their own on top of them. A new
+Alembic is **private by default**: only its links open it.
 
-- **Plan versions by checkpoint.** Version `v<N>-<question id>` is a Sprite
-  checkpoint. The page lists them, shows what changed since the last one,
-  and can restore any of them (behind approval). A restore rewinds the
-  whole Sprite, and the agent re-asks from that point.
-- **A shareable URL.** The Sprite's own HTTPS URL serves one plain page:
-  the goal, the raw sources, each question and answer, the plan, the diff,
-  the versions, and a live connector strip.
+- **One Alembic per goal.** Each has a short readable ID
+  (`amber-otter-42`) and its own page at `/a/<id>`.
+- **Keys, not accounts.** An owner link answers the interview and changes
+  settings. A contributor link adds sources and notes, credited by a name
+  the contributor types. A public Alembic needs no key to view.
+- **The interview is on the page.** One question at a time: 2-3 options,
+  the agent's pick, and one line on why. The owner clicks an option or
+  writes a free answer. Each answer makes plan vN, then a checkpoint,
+  then the next question, up to `ALEMBIC_MAX_QUESTIONS`. Then "plan ready".
+- **Collective goals.** Contributors' sources (captured raw like the
+  rest) and notes feed the next plan version.
+- **Live.** The page updates without a refresh (Server-Sent Events).
+- **Versions you can rewind.** See "Checkpoints and restore" below.
 
 ## How it works
 
 ```
-goal mail ──> capture links raw (Firecrawl) ──> plan v0 ──> checkpoint "v0-intake"
-          ──> Q1 by mail
-reply     ──> plan vN (OpenRouter) ──> checkpoint "vN-<qid>" ──> next question
-last      ──> final plan mail drafted ──> waits on the page for Approve
+idea + links (page form, or mail) ──> new Alembic <id> (private unless chosen public)
+  ──> capture links raw (Firecrawl) ──> plan v0 (OpenRouter) ──> checkpoint "<id>-v0-intake"
+  ──> question 1 on the page
+answer on the page ──> plan vN ──> checkpoint "<id>-vN-<qid>" ──> next question
+last answer        ──> "plan ready" (stage "map")
 ```
 
-- **Intake.** AgentMail through its Sprites connector. `ALEMBIC_ALLOWLIST`
-  says who may mail it: `*` for anyone (the Hacksgiving setting), full
-  addresses, or a domain written `@example.com` (that exact domain only).
-  Only the goal's own sender can answer its questions, and the agent mails
-  only the sender.
+Stages: `sources` (capturing, first plan) -> `interview` -> `map` (plan
+ready). `locked` is an owner action: a locked Alembic takes no answers or
+additions until it is unlocked. (`flux` is reserved for the feedback
+loop, which will reopen questions when new sources change them.)
+
+### URLs
+
+| URL | What |
+|---|---|
+| `/` | index: start an Alembic, open one by ID, the public Alembics |
+| `/index.json` | public Alembics only: `{"rev", "nodes", "links"}` |
+| `/events` | live updates for the index (SSE) |
+| `/open?id=<id>` | redirect to `/a/<id>` |
+| `/a/<id>` | one Alembic; a private one answers 404 without a key |
+| `/a/<id>?k=<key>` | sets the key cookie, then redirects to `/a/<id>` |
+| `/a/<id>.json` | the Alembic, visibility-checked |
+| `/a/<id>/events` | live updates for one Alembic (SSE) |
+| `/a/<id>/sources/<file>` | a raw capture, served as sandboxed text |
+| `/a/<id>/plan/v<N>.md` | a plan version as plain text |
+| `POST /new` | create from the page form |
+| `POST /a/<id>/answer`, `settings`, `restore`, `contributor-key`, `retry` | owner |
+| `POST /a/<id>/source`, `detail` | owner or contributor |
+| `POST /login`, `/logout`, `/admin/poll`, `/admin/restore` | the Sprite owner |
+
+### Keys and visibility
+
+- Each key is `secrets.token_urlsafe(16)`, compared with
+  `hmac.compare_digest`. The store keeps only an HMAC of each key, keyed
+  with `ALEMBIC_ADMIN_TOKEN`, so a copy of the data dir cannot be used as
+  a key. Changing the admin token retires every key.
+- The owner sees the two links once: in the creation reply mail, and on
+  the first page visit with the owner key. Until that visit the
+  contributor key waits on disk sealed with the owner key. An owner can
+  make a new contributor link at any time (the old one stops working);
+  it is shown once.
+- `?k=<key>` sets a cookie `pa_<id>`: HttpOnly, SameSite=Lax, Path `/a`
+  (so it also reaches `/a/<id>.json` and `/a/<id>/events`), then
+  redirects to the clean URL. Keys never appear in logs, the activity
+  feed or any JSON.
+- The admin token (log in on the index) acts as owner on every Alembic.
+- A private Alembic is never on the index, in `/index.json` or in the
+  activity feed, and its URLs answer the same 404 as a missing ID.
+- Who answers: only the owner. Contributors add sources and notes;
+  viewers only read.
+
+### Creating an Alembic
+
+- **On the page.** The index form takes an idea, optional links and a
+  public/private choice (private is the default). Caps: per client IP per
+  UTC day (`ALEMBIC_PAGE_GOALS_PER_IP_DAY`, default 3) and a daily total
+  shared with mail (`ALEMBIC_GOALS_PER_DAY`, default 50). The IP is the
+  first `X-Forwarded-For` hop when present, else the peer address. That
+  is best effort: a client can forge the header. Only a keyed digest of
+  the IP is stored. A hidden honeypot field drops simple bots.
+- **By mail.** AgentMail through its Sprites connector. A new mail from
+  an allowed, authenticated sender creates a private Alembic. The ONE
+  reply gives its ID, the owner link and the contributor link. No other
+  mail goes out, except the polite over-the-cap reply (at most one per
+  sender per day). A reply mail is not an answer: the interview is on
+  the page.
+- **Allowlist.** `ALEMBIC_ALLOWLIST`: `*` for anyone (the Hacksgiving
+  setting), full addresses, or a domain written `@example.com` (that
+  exact domain only).
 - **Sender authentication.** The agent acts on a message only when
   AgentMail's `authentication_results` show DMARC pass, or a DKIM or SPF
   pass for a domain aligned with the From domain. Missing results are not
-  a pass. So a forged From cannot make the agent mail a third party.
-  Messages labelled `unauthenticated`, `spam` or `blocked` are dropped. A
-  refused message gets no reply at all.
-- **Spend caps.** New goals are capped per sender and in total per UTC day
-  (`ALEMBIC_GOALS_PER_SENDER_DAY`, default 3; `ALEMBIC_GOALS_PER_DAY`,
-  default 50). Over a cap, the sender gets one polite reply per day, and
-  the page counts it. The cap counts keep a keyed digest of the sender, not
-  the address. The OpenRouter key's own limit is the spend ceiling.
-- **Kill switch.** `ALEMBIC_INTAKE=off` stops intake at once: no mail is
-  read, nothing is answered, and the page says so. On a Sprite, set it in
-  the env file and restart the service:
-  `sed -i 's/^ALEMBIC_INTAKE=.*/ALEMBIC_INTAKE=off/' ~/alembic.env && sprite-env services restart alembic`.
-- **One goal at a time.** A second goal is queued, and its sender gets one
-  short "you're in line" reply. It starts when the open goal closes.
-- **Raw capture.** `sources/<n>-<slug>.html` is Firecrawl's `rawHtml`, byte
-  for byte; `.md` is Firecrawl's markdown conversion beside it;
-  `sources.json` records url, fetched_at (UTC), bytes and status. A failed
-  capture is recorded as failed, never filled in.
+  a pass. Messages labelled `unauthenticated`, `spam` or `blocked` are
+  dropped. A refused message gets no reply at all.
+- **Spend caps.** Per sender (`ALEMBIC_GOALS_PER_SENDER_DAY`, default 3)
+  and the shared daily total. The cap counts keep keyed digests, never an
+  address. Contributors add at most `ALEMBIC_MAX_SOURCES` sources per
+  Alembic. The OpenRouter key's own limit is the spend ceiling.
+- **Kill switch.** `ALEMBIC_INTAKE=off` stops mail intake at once:
+  ```
+  sed -i 's/^ALEMBIC_INTAKE=.*/ALEMBIC_INTAKE=off/' ~/alembic.env && sprite-env services restart alembic
+  ```
+
+### Checkpoints and restore
+
+A Sprite checkpoint covers the **whole** Sprite: every Alembic, and the
+code. So:
+
+- Each plan version still takes a Sprite checkpoint, with the comment
+  `<id>-v<N>-<qid> #<nonce>`. The version list on the page shows its
+  checkpoint id.
+- Each version also writes the Alembic's own snapshot to
+  `data/alembics/<id>/snapshots/v<N>/` (state + plan).
+- **Restore on an Alembic's page rewinds that Alembic only**, from its
+  own snapshot: the interview and the plan go back to version N, and the
+  agent asks the next question again. Sources and notes are kept (they
+  are inputs; the next plan reads them). Other Alembics are not touched.
+  The state before the rewind is kept as `pre-restore.json`.
+- **A whole-Sprite restore is for the Sprite owner only** (admin token,
+  on the index). It rewinds every Alembic, and the code, to that moment,
+  after a safety checkpoint.
+
+### The live page
+
+`/a/<id>/events` sends `event: update` with `{"rev", "kinds"}` whenever
+that Alembic changes; `/events` sends `{"rev"}` when a public Alembic
+changes. A keepalive comment goes out every 15 s. The browser re-fetches
+the JSON and re-renders only the sections that changed, with
+`textContent` only. If EventSource fails it polls every 5 s. A hidden tab
+closes its stream, so an idle Sprite can pause. Streams are capped
+(`ALEMBIC_MAX_STREAMS`, default 40; over the cap: 503, and the page
+polls) and end after 10 minutes (the browser reconnects). Request
+threads are daemons with a 60 s socket timeout.
+
+### The look
+
+`static/style.css` is a plain, original fallback (warm paper, ink,
+copper, hand-drawn-feeling borders). The page loads a design kit from
+`static/kit/` when it is there (`pa.css`, `pa-sketch.js`, `pa-graph.js`):
+`window.PAGraph` draws the index graph and `window.PAPlan` the plan map;
+without them, plain lists. No external fonts, no CDN, no build step.
+
+### The engine (kept from v1)
+
+- **Raw capture.** `sources/<n>-<slug>.html` is Firecrawl's `rawHtml`,
+  byte for byte; `.md` is its markdown beside it. A failed capture is
+  recorded as failed, never filled in.
 - **Model.** OpenRouter through its connector. Prompts are plain files in
-  `prompts/`.
-- **Approve before send.** Interview questions are the only mail sent
-  without a click. The final plan mail shows on the page with Approve /
-  Save edit / Decline. A restore also waits for Approve, and takes a
-  safety checkpoint first.
-- **Connector strip.** On every page load the page calls each connector
-  (AgentMail: read the inbox record; Firecrawl: credit usage; OpenRouter:
-  the key record, which also shows the remaining spend cap; checkpoints:
-  list). It shows `ok`, `failing` or `not configured`. It never shows `ok`
-  without a live answer.
+  `prompts/` (`plan.txt`, `question.txt`).
+- **Connector strip.** Each index load calls each connector live and
+  shows `ok`, `failing` or `not configured`. It never shows `ok` without
+  a live answer.
+- **Resume.** Each step is saved before it runs; a restart resumes it. A
+  step that fails three times waits and retries after five minutes (or on
+  the owner's Retry). Model calls run outside the state lock, so pages
+  never wait on the model.
 
 ## Run it locally (no Sprite, no keys)
 
@@ -77,14 +178,16 @@ Python 3.10+ and the standard library only. Nothing to install.
 
 ```
 make test     # python3 -m unittest -v
-make demo     # scripts/demo-local.sh: the whole flow against fakes
+make demo     # scripts/demo-local.sh: several Alembics against fakes
 ```
 
-The demo starts a fake gateway (fake AgentMail, Firecrawl and OpenRouter)
-and fake checkpoints that copy the data directory, so Restore really
-rewinds the page. Open http://127.0.0.1:8765/ and log in with the token
-`demo`. Options: `--pause` (Enter between steps, for filming),
-`--answers 0-3`, `--fail openrouter` (shows a failing connector).
+The demo starts a fake gateway (fake AgentMail, Firecrawl and
+OpenRouter) and fake checkpoints that copy the data directory. It makes
+two public Alembics and one private one by mail, answers questions, and
+adds a contributor source and note, printing each owner and contributor
+link. Open http://127.0.0.1:8765/ (Sprite owner token `demo`). Options:
+`--pause` (Enter between steps, for filming), `--answers 0-3`,
+`--fail openrouter` (shows a failing connector), `--port`.
 
 ## Run it on a Sprite
 
@@ -100,7 +203,7 @@ rewinds the page. Open http://127.0.0.1:8765/ and log in with the token
    `pocket-alembic`. Note each connection id.
 3. Inside the Sprite, confirm what the gateway sees:
    `scripts/discover-gateway.sh`. Compare each `usage_snippet` with the
-   path prefixes in `.env.example` (see "Unverified" below).
+   path prefixes in `.env.example`.
 4. Write an env file on the Sprite disk, outside the repo (for example
    `/home/sprite/alembic.env`), with the values from `.env.example`.
 5. Create the service. It starts at boot, restarts on crash, and wakes on
@@ -111,8 +214,10 @@ rewinds the page. Open http://127.0.0.1:8765/ and log in with the token
      --env "ALEMBIC_ENV_FILE=/home/sprite/alembic.env"
    ```
 6. For a shareable page, make the URL public:
-   `sprite config update --url-auth public pocket-alembic`. The page's POST
-   actions stay behind `ALEMBIC_ADMIN_TOKEN`. `sprite info` shows the URL.
+   `sprite config update --url-auth public pocket-alembic`. Private
+   Alembics stay behind their keys; owner-wide actions stay behind
+   `ALEMBIC_ADMIN_TOKEN`. `sprite info` shows the URL. Set
+   `ALEMBIC_PUBLIC_URL` to it, so the reply mail carries full links.
 7. Optional: in the AgentMail console, add a webhook for
    `message.received` that points at `https://<sprite-url>/webhook/agentmail`.
    Without `AGENTMAIL_WEBHOOK_SECRET` the webhook is a doorbell: the body is
@@ -124,21 +229,32 @@ A Sprite pauses when idle, and a paused Sprite does not poll. Mail is read
 when something wakes it: the webhook doorbell, a page load, or the next
 poll after a wake.
 
+First start after v1: the single v1 goal moves into one public Alembic
+owned by the admin token. Answered questions stay answered; the open one
+becomes the current question on the page. Mail already read stays read.
+The v1 state is kept as `data/state.v1.json`, without the sender address.
+
 ## Security notes
 
 - No provider key is on the Sprite. Each call goes to
   `https://api.sprites.dev/v1/gateway/<provider>/<connection_id>/<path>`
   with no Authorization header; the gateway attaches the key.
-- The one local secret is `ALEMBIC_ADMIN_TOKEN`, a page-only token. A
-  login sets an HttpOnly, SameSite=Strict cookie (an HMAC of the token).
-  Cross-origin POSTs are refused.
-- Raw captures are third-party HTML. The page serves them as `text/plain`
-  with `Content-Security-Policy: sandbox`, so they never run.
-- The public page shows the goal, the questions and the answers. It does
-  not show the sender's address. If the goal is private, keep the URL in
-  the default org-only mode.
-- A checkpoint holds the whole writable disk, code included. Restoring an
-  old checkpoint also restores the code that was there then.
+- The one local secret is `ALEMBIC_ADMIN_TOKEN`. A login sets an
+  HttpOnly, SameSite=Strict cookie (an HMAC of the token). It also keys
+  the stored digests of Alembic keys.
+- Every POST checks the origin (the Origin header and Sec-Fetch-Site),
+  then the key cookie, or the admin cookie for owner-wide actions. Form
+  bodies are capped at 64 KB; IDs are checked against their format on
+  every route.
+- Pages send a strict Content-Security-Policy (scripts from this origin
+  only, no inline script). User and model text is escaped in HTML and set
+  with `textContent` in the browser.
+- Raw captures are third-party HTML. They are served as `text/plain` with
+  `Content-Security-Policy: sandbox`, so they never run.
+- The goal text of a public Alembic is shown to anyone, by design. No
+  page, JSON or log line shows a sender address or an IP.
+- A checkpoint holds the whole writable disk, code included. Restoring a
+  whole-Sprite checkpoint also restores the code that was there then.
 
 ### Secret scan
 
@@ -169,6 +285,7 @@ It needs `gitleaks` on the PATH and fails closed without it.
 | AgentMail webhook payload and Svix signature | https://docs.agentmail.to/events, https://docs.agentmail.to/webhook-verification, https://docs.svix.com/receiving/verifying-payloads/how-manual |
 | Firecrawl scrape (`rawHtml`, `markdown`) and the forwarded paths | https://docs.firecrawl.dev/api-reference/endpoint/scrape, https://fly.io/sprites/ecosystem/ |
 | OpenRouter chat completions, current key | https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion, https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key |
+| Server-Sent Events | https://html.spec.whatwg.org/multipage/server-sent-events.html |
 
 ## Checked on the live Sprite, and what is still open
 
@@ -193,28 +310,34 @@ Still open, each behind one function or one env value:
 - **Checkpoint from inside the service process itself.** Checked from a
   second process only. If a create ever stops the service mid-request, the
   agent resumes on restart: the pending step is saved first, and the
-  checkpoint is matched by its comment (`v<N>-<qid> #<nonce>`), so it is
-  never taken twice.
+  checkpoint is matched by its comment (`<id>-v<N>-<qid> #<nonce>`), so it
+  is never taken twice.
 - **Inbound mail.** The agent polls the inbox every `ALEMBIC_POLL_SECONDS`
   and on each page load. A webhook is optional and needs a public URL.
+- **Server-Sent Events through the Sprite proxy.** Tested locally only. If
+  the proxy buffers the stream, the page falls back to its 5 s poll.
 
 ## Layout
 
 ```
-pocket_alembic/  agent.py (steps), mail.py, capture.py, model.py,
-                 checkpoint.py, gateway.py, page.py, server.py,
+pocket_alembic/  agent.py (Alembics, steps, JSON), server.py (routes, SSE),
+                 page.py (HTML shells), keys.py, ids.py, bus.py (live
+                 channel), migrate.py (v1 to v2), mail.py, capture.py,
+                 model.py, checkpoint.py, gateway.py,
                  fakes.py (test/demo gateway), demo.py
-prompts/         plan.txt, question.txt, final.txt
-static/          style.css (the page has no JavaScript)
+prompts/         plan.txt, question.txt
+static/          style.css, pa.js (the live page); kit/ (the design kit)
 tests/           python3 -m unittest -v
 scripts/         secret-scan.sh, install-hooks.sh, demo-local.sh,
                  discover-gateway.sh
+data/            runtime only, never committed: global.json,
+                 alembics/<id>/{state.json,sources/,plans/,snapshots/}
 ```
 
 ## Built in a day
 
 This was built in one day for Fly.io Hacksgiving 2026, with an AI coding
 agent doing much of the typing and a human deciding the scope and checking
-the result. The tests cover the flow against fakes; the "Unverified" list
+the result. The tests cover the flow against fakes; the "still open" list
 above is what only a live Sprite can settle. Small on purpose: standard
-library Python, one page, three connectors.
+library Python, plain JavaScript, three connectors.
