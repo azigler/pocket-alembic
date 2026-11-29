@@ -593,3 +593,29 @@ class TryItYourself(ServerCase):
         aid, okey, _ = self.create(visibility="public")
         _, html, _ = self.get(f"/a/{aid}", {"Cookie": f"pa_{aid}={okey}"})
         self.assertIn("Make a private copy", html)
+
+
+class BrowserFormOrigin(ServerCase):
+    """Seen live 11-29: the Start form failed with "cross-origin POST refused".
+    Our pages send Referrer-Policy: no-referrer, so a browser's plain form
+    POST carries Origin: null; Sec-Fetch-Site decides."""
+
+    def test_browser_form_post_from_our_page_is_accepted(self):
+        h = {"Origin": "null", "Sec-Fetch-Site": "same-origin"}
+        status, body, _ = self.post("/new", {"idea": "Plan a picnic."}, h)
+        self.assertEqual(status, 303, body[:120])
+
+    def test_null_origin_without_fetch_metadata_is_refused(self):
+        status, _, _ = self.post("/new", {"idea": "x"}, {"Origin": "null"})
+        self.assertEqual(status, 403)
+
+    def test_null_origin_from_another_site_is_refused(self):
+        for site in ("cross-site", "same-site", "none"):
+            h = {"Origin": "null", "Sec-Fetch-Site": site}
+            status, _, _ = self.post("/new", {"idea": "x"}, h)
+            self.assertEqual(status, 403, site)
+
+    def test_a_foreign_origin_is_still_refused(self):
+        h = {"Origin": "https://evil.example.net", "Sec-Fetch-Site": "cross-site"}
+        status, _, _ = self.post("/new", {"idea": "x"}, h)
+        self.assertEqual(status, 403)

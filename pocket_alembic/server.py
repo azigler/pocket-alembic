@@ -331,8 +331,15 @@ def make_handler(app):
             ):
                 return False
             origin = self.headers.get("Origin")
-            if not origin or origin == "null":
-                return origin is None
+            if origin == "null":
+                # Our pages send Referrer-Policy: no-referrer, so a browser's
+                # plain form POST carries "Origin: null" (Fetch spec). The
+                # browser's own Sec-Fetch-Site, which page script cannot set,
+                # then says whether the form was ours (seen live 11-29: the
+                # Start form was refused as cross-origin).
+                return self.headers.get("Sec-Fetch-Site", "") == "same-origin"
+            if not origin:
+                return True  # not a browser request (curl, the tests)
             return urllib.parse.urlparse(origin).netloc == self.headers.get(
                 "Host", ""
             )
