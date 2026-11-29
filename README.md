@@ -272,9 +272,13 @@ changes. A keepalive comment goes out every 15 s. The browser re-fetches
 the JSON and re-renders only the sections that changed, with
 `textContent` only. If EventSource fails it polls every 5 s. A hidden tab
 closes its stream, so an idle Sprite can pause. Streams are capped
-(`ALEMBIC_MAX_STREAMS`, default 40; over the cap: 503, and the page
-polls) and end after 10 minutes (the browser reconnects). Request
-threads are daemons with a 60 s socket timeout.
+(`ALEMBIC_MAX_STREAMS`, default 40, and `ALEMBIC_MAX_STREAMS_PER_IP`,
+default 4, per client IP; over a cap: 503, and the page polls) and end
+after 10 minutes (the browser reconnects). Request threads are daemons
+with a 60 s socket timeout, at most `ALEMBIC_MAX_THREADS` (100) at once:
+over that, a new connection gets 503 at once, never a wait. A request
+body (a form, the webhook) must arrive within 15 s in all, else 408; the
+webhook body is read only up to its Content-Length (at most 2 MB).
 
 ### The look
 

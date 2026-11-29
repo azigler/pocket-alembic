@@ -3,7 +3,13 @@ IP, the public feed, connector checks, streams and slow bodies, model
 JSON, wedges, the lock, cookies, copied_from, the seed loader, /login.
 Each test was written red against the code before its fix."""
 
+import contextlib
+import socket
+import threading
+import time
+
 from pocket_alembic import model as modelmod
+from pocket_alembic import server
 
 from tests.test_page import ServerCase
 from tests.util import AgentCase
@@ -214,3 +220,108 @@ class ConnectorCache(AgentCase):
         self.assertEqual(n["model"], 1)
         page.check_connectors(self.agent, max_age=0)  # stale: probes again
         self.assertEqual(n["model"], 2)
+
+
+class StreamsAndBodies(ServerCase):
+    def read_all(self, sock, timeout):
+        sock.settimeout(timeout)
+        buf = b""
+        end = time.time() + timeout
+        try:
+            while time.time() < end:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    break
+                buf += chunk
+                if b": open" in buf or (
+                    b"\r\n\r\n" in buf and b"Content-Length: " in buf
+                ):
+                    break
+        except OSError:
+            pass
+        return buf.decode("utf-8", "replace")
+
+    def open_stream(self):
+        s = socket.create_connection(("127.0.0.1", self.port))
+        s.sendall(b"GET /events HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        return s, self.read_all(s, 5)
+
+    def test_streams_are_capped_per_client_ip(self):
+        self.app.cfg.max_streams_per_ip = 2
+        socks = []
+        try:
+            for _ in range(2):
+                s, head = self.open_stream()
+                socks.append(s)
+                self.assertIn(": open", head)
+            s, head = self.open_stream()  # a raw socket: never hangs
+            s.close()
+            self.assertIn(" 503 ", head.split("\r\n", 1)[0])
+            socks.pop().close()
+            # The server sees a close when a write fails: wake it a few times.
+            for i in range(25):
+                if sum(self.app._streams_by_ip.values()) < 2:
+                    break
+                self.agent.bus.notify("x", i + 1, ["stage"], index=True)
+                time.sleep(0.2)
+            s, head = self.open_stream()
+            socks.append(s)
+            self.assertIn(": open", head)
+        finally:
+            for s in socks:
+                s.close()
+
+    def slow_post(self, path, extra=b""):
+        s = socket.create_connection(("127.0.0.1", self.port))
+        s.sendall(
+            f"POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Content-Type: application/x-www-form-urlencoded\r\n"
+            "Content-Length: 1000\r\n\r\n".encode()
+            + extra
+        )
+        start = time.time()
+        reply = ""
+        while time.time() - start < 4 and not reply:
+            try:
+                s.sendall(b"a")  # one byte at a time: never done
+            except OSError:
+                break
+            s.settimeout(0.3)
+            with contextlib.suppress(OSError):
+                reply = s.recv(4096).decode("utf-8", "replace")
+        s.close()
+        return reply, time.time() - start
+
+    def test_a_dripped_form_body_hits_the_wall_clock_deadline(self):
+        server.BODY_SECONDS = 1
+        try:
+            reply, took = self.slow_post("/new", b"idea=")
+        finally:
+            server.BODY_SECONDS = 15
+        self.assertIn(" 408 ", reply.split("\r\n", 1)[0])
+        self.assertLess(took, 3.5)
+
+    def test_a_dripped_webhook_body_hits_the_deadline(self):
+        server.BODY_SECONDS = 1
+        try:
+            reply, _ = self.slow_post("/webhook/agentmail")
+        finally:
+            server.BODY_SECONDS = 15
+        self.assertIn(" 408 ", reply.split("\r\n", 1)[0])
+
+    def test_thread_cap_refuses_with_503_never_waits(self):
+        self.httpd.slots = threading.BoundedSemaphore(1)
+        stalled = socket.create_connection(("127.0.0.1", self.port))
+        try:
+            time.sleep(0.3)  # the stalled one holds the only slot
+            start = time.time()
+            status = self.get("/healthz")[0]
+            self.assertEqual(status, 503)
+            self.assertLess(time.time() - start, 3)
+        finally:
+            stalled.close()
+        for _ in range(30):  # the slot comes back when the stall ends
+            if self.get("/healthz")[0] == 200:
+                break
+            time.sleep(0.1)
+        self.assertEqual(self.get("/healthz")[0], 200)

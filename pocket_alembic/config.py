@@ -105,6 +105,10 @@ class Config:
 
     # Open Server-Sent Event streams at once (each holds one thread).
     max_streams: int = 40
+    # ... and per client IP, so one client cannot take them all.
+    max_streams_per_ip: int = 4
+    # Request threads at once; over it a new connection gets 503 at once.
+    max_threads: int = 100
 
     # The feedback loop. A new source, comment, note or answer queues ONE
     # re-read (a model call) per Alembic; events that arrive within the
@@ -164,6 +168,8 @@ class Config:
             max_sources=_int(e.get("ALEMBIC_MAX_SOURCES"), 12),
             max_details=_int(e.get("ALEMBIC_MAX_DETAILS"), 50),
             max_streams=_int(e.get("ALEMBIC_MAX_STREAMS"), 40),
+            max_streams_per_ip=_int(e.get("ALEMBIC_MAX_STREAMS_PER_IP"), 4),
+            max_threads=_int(e.get("ALEMBIC_MAX_THREADS"), 100),
             reread_debounce=_int(e.get("ALEMBIC_REREAD_DEBOUNCE"), 5),
             rereads_per_day=_int(e.get("ALEMBIC_REREADS_PER_DAY"), 150),
             rereads_per_alembic_day=_int(

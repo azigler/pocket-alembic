@@ -32,6 +32,7 @@ carries its own guard: a same-origin check plus the key cookie, or the
 admin cookie for owner-wide actions.
 """
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -70,6 +71,8 @@ CTYPES = {
 }
 ADMIN_COOKIE = "alembic_admin"
 FORM_MAX = 64_000
+WEBHOOK_MAX = 2_000_000
+BODY_SECONDS = 15  # wall-clock limit on reading any request body
 KEEPALIVE = 15
 STREAM_SECONDS = 600
 PAGE_CSP = (
@@ -104,6 +107,26 @@ class App:
         self.cfg = cfg
         self._last_poll = 0.0
         self._poll_lock = threading.Lock()
+        self._streams_by_ip = {}
+        self._failed_logins = {}
+        self._ip_lock = threading.Lock()
+
+    def stream_enter(self, ip):
+        """One more live stream for this client IP, if under its cap."""
+        with self._ip_lock:
+            n = self._streams_by_ip.get(ip, 0)
+            if n >= self.cfg.max_streams_per_ip:
+                return False
+            self._streams_by_ip[ip] = n + 1
+            return True
+
+    def stream_leave(self, ip):
+        with self._ip_lock:
+            n = self._streams_by_ip.get(ip, 0) - 1
+            if n > 0:
+                self._streams_by_ip[ip] = n
+            else:
+                self._streams_by_ip.pop(ip, None)
 
     # admin cookie = HMAC(token, fixed label); the token itself never leaves
     def cookie_value(self):
@@ -220,13 +243,44 @@ def make_handler(app):
                 return None
             if n > FORM_MAX or n < 0:
                 return None
-            raw = self.rfile.read(n).decode("utf-8", "replace")
+            body = self._read_body(n)
+            if body is None:
+                return False  # too slow or cut short
+            raw = body.decode("utf-8", "replace")
             return {
                 k: v[0]
                 for k, v in urllib.parse.parse_qs(
                     raw, keep_blank_values=True
                 ).items()
             }
+
+        def _read_body(self, n):
+            """Read exactly n body bytes within BODY_SECONDS IN ALL (the
+            socket timeout alone is per recv, so a 1-byte drip could hold
+            the thread forever). None when late or cut short."""
+            deadline = time.monotonic() + BODY_SECONDS
+            chunks, got = [], 0
+            try:
+                while got < n:
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        return None
+                    self.connection.settimeout(left)
+                    chunk = self.rfile.read1(min(65536, n - got))
+                    if not chunk:
+                        return None
+                    chunks.append(chunk)
+                    got += len(chunk)
+            except OSError:  # TimeoutError included
+                return None
+            finally:
+                with contextlib.suppress(OSError):
+                    self.connection.settimeout(self.timeout)
+            return b"".join(chunks)
+
+        def _slow_body(self):
+            self.close_connection = True
+            return self._send(408, "request body too slow", "text/plain")
 
         def _same_origin(self):
             if self.headers.get("Sec-Fetch-Site", "") in (
@@ -419,7 +473,16 @@ def make_handler(app):
             if aid is not None and self._role(aid) is None:
                 return self._not_found()
             bus = agent.bus
+            ip = self._client_ip()
+            if not app.stream_enter(ip):
+                return self._send(
+                    503,
+                    "too many live streams from you; poll instead",
+                    "text/plain",
+                    {"Retry-After": "10"},
+                )
             if not bus.streams.acquire(blocking=False):
+                app.stream_leave(ip)
                 return self._send(
                     503,
                     "too many live streams; poll instead",
@@ -477,6 +540,7 @@ def make_handler(app):
                 pass
             finally:
                 bus.streams.release()
+                app.stream_leave(ip)
             self.close_connection = True
             return None
 
@@ -492,6 +556,8 @@ def make_handler(app):
             form = self._form()
             if form is None:
                 return self._send(413, "too large", "text/plain")
+            if form is False:
+                return self._slow_body()
             if path == "/new":
                 return self._new(form)
             if path in ("/login", "/logout") or path.startswith("/admin/"):
@@ -699,9 +765,12 @@ def make_handler(app):
                 n = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 return self._send(400, "bad length", "text/plain")
-            if n > 2_000_000 or n < 0:
+            if n > WEBHOOK_MAX or n < 0:
                 return self._send(413, "too large", "text/plain")
-            body = self.rfile.read(n)
+            # Up to Content-Length (capped above), within BODY_SECONDS.
+            body = self._read_body(n)
+            if body is None:
+                return self._slow_body()
             secret = app.cfg.agentmail_webhook_secret
             if not secret:
                 # Doorbell mode: the body is never trusted. The ring only
@@ -727,12 +796,53 @@ def make_handler(app):
     return Handler
 
 
+BUSY = (
+    b"HTTP/1.1 503 Service Unavailable\r\n"
+    b"Content-Type: text/plain\r\n"
+    b"Content-Length: 5\r\n"
+    b"Retry-After: 5\r\n"
+    b"Connection: close\r\n\r\n"
+    b"busy\n"
+)
+
+
+class BoundedHTTPServer(ThreadingHTTPServer):
+    """A thread per request, at most max_threads at once. When all are
+    busy, a new connection gets 503 at once: never a wait, never a
+    thread without bound."""
+
+    daemon_threads = True
+
+    def __init__(self, addr, handler, max_threads=100):
+        super().__init__(addr, handler)
+        self.slots = threading.BoundedSemaphore(max(1, max_threads))
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            with contextlib.suppress(OSError):
+                request.sendall(BUSY)
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+
 def serve(agent, cfg, host="0.0.0.0", port=None, poll=True, background=True):
     app = App(agent, cfg)
-    httpd = ThreadingHTTPServer(
-        (host, port if port is not None else cfg.port), make_handler(app)
+    httpd = BoundedHTTPServer(
+        (host, port if port is not None else cfg.port),
+        make_handler(app),
+        cfg.max_threads,
     )
-    httpd.daemon_threads = True
     if background:
         agent.start_workers()
     if poll and cfg.poll_seconds > 0:
