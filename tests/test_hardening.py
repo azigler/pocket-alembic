@@ -4,6 +4,7 @@ JSON, wedges, the lock, cookies, copied_from, the seed loader, /login.
 Each test was written red against the code before its fix."""
 
 import contextlib
+import json
 import socket
 import threading
 import time
@@ -359,9 +360,47 @@ class ModelJson(AgentCase):
             ],
             "edges": [{"source": "a", "target": "b"}],
         }
-        self.world.plan_replies.append("```json\n" + json.dumps(graph) + "\n```")
+        self.world.plan_replies.append(
+            "```json\n" + json.dumps(graph) + "\n```"
+        )
         self.agent.add_detail(aid, "fold me", "Kim")
         self.agent.fold(aid)
         j = self.agent.alembic_json(aid, "owner")
         self.assertEqual(len(j["plan"]["graph"]["nodes"]), 2)
         self.assertIn("{config}", j["plan"]["text"])
+
+
+class Wedge(AgentCase):
+    def test_a_corrupt_snapshot_never_wedges_the_alembic(self):
+        import os
+
+        aid, _, _ = self.create()
+        self.answer(aid, letter="A")
+        before = json.dumps(self.a(aid)["questions"])
+        snap = os.path.join(self.agent.snaps_dir(aid), "v0", "state.json")
+        with open(snap, "w") as f:
+            f.write("{not json")
+        self.agent.restore(aid, 0)  # runs now; must not raise
+        a = self.a(aid)
+        self.assertIsNone(a["restore_to"])
+        self.assertEqual(json.dumps(a["questions"]), before)
+        self.assertTrue(any("restore" in e["text"] for e in a["events"]))
+        with open(snap, "w") as f:
+            f.write('{"n": 0}')  # valid JSON, missing keys
+        self.agent.restore(aid, 0)
+        self.assertIsNone(self.a(aid)["restore_to"])
+        self.assertEqual(json.dumps(self.a(aid)["questions"]), before)
+        self.agent.resume_all()  # nothing left to crash on
+
+    def test_a_capture_that_raises_marks_the_source_failed(self):
+        aid, _, _ = self.create(links=[])
+
+        def boom(url):
+            raise OSError("disk full")
+
+        self.agent.capture.scrape = boom
+        self.agent.add_source(aid, "https://example.com/c", "Sam")
+        s = self.a(aid)["sources"][-1]
+        self.assertNotEqual(s["status"], "pending")
+        self.assertTrue(str(s["status"]).startswith("error"))
+        self.agent.resume_all()  # no pending source left to crash on

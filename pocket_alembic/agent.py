@@ -1196,6 +1196,18 @@ class Agent:
             snap_dir = os.path.join(self.snaps_dir(aid), f"v{n}")
             with open(os.path.join(snap_dir, "state.json")) as f:
                 snap = json.load(f)
+            # Check the snapshot fully before anything changes.
+            if not isinstance(snap, dict):
+                raise ValueError("snapshot is not an object")
+            questions, version = snap.get("questions"), snap.get("plan_version")
+            graph = snap.get("plan_graph") or {"nodes": [], "edges": []}
+            if (
+                not isinstance(questions, list)
+                or not all(isinstance(q, dict) for q in questions)
+                or not isinstance(version, int)
+                or not isinstance(graph, dict)
+            ):
+                raise ValueError("snapshot is missing its interview or plan")
             # A safety copy of the state before the rewind.
             self._write_json(
                 os.path.join(self.snaps_dir(aid), "pre-restore.json"), a
@@ -1208,12 +1220,9 @@ class Agent:
                 )
             # Rewind the interview and the plan. Sources and notes are kept:
             # they are inputs, and the next plan version reads them.
-            a["questions"] = snap["questions"]
-            a["plan_version"] = snap["plan_version"]
-            a["plan_graph"] = snap.get("plan_graph") or {
-                "nodes": [],
-                "edges": [],
-            }
+            a["questions"] = questions
+            a["plan_version"] = version
+            a["plan_graph"] = graph
             a["versions"] = [v for v in a["versions"] if v["n"] <= n]
             a["done"] = False
             a["pending"] = ["ask"]
@@ -1310,9 +1319,27 @@ class Agent:
                         return
                     restore_to = a.get("restore_to")
                 if restore_to is not None:
-                    self._do_restore(aid, restore_to)
+                    try:
+                        self._do_restore(aid, restore_to)
+                    except (OSError, ValueError) as e:
+                        # An unreadable snapshot: drop the request, keep
+                        # the state, never crash-loop on the next resume.
+                        with self.lock:
+                            a["restore_to"] = None
+                            self.log(
+                                f"restore to v{restore_to} failed"
+                                f" ({type(e).__name__}); nothing changed",
+                                aid,
+                            )
+                            self.touch(a, ["version"])
                     continue
-                self._capture_pending(aid)
+                try:
+                    self._capture_pending(aid)
+                except (OSError, ValueError) as e:
+                    with self.lock:
+                        self.log(f"capture failed: {type(e).__name__}", aid)
+                        self.save_alembic(a)
+                    return
                 with self.lock:
                     a = self.alembics.get(aid)
                     if not a or not a["pending"] or a["stuck"]:
@@ -1388,7 +1415,19 @@ class Agent:
                     return
                 n, url = todo["n"], todo["url"]
                 sdir = self.sources_dir(aid)
-            entry = capture_one(self.capture, url, n, sdir)
+            try:
+                entry = capture_one(self.capture, url, n, sdir)
+            except (OSError, ValueError) as e:
+                # Recorded as failed (never faked), so it is not retried
+                # on every resume.
+                entry = {
+                    "fetched_at": utc_now(),
+                    "status": "error",
+                    "bytes": 0,
+                    "error": type(e).__name__,
+                }
+                with self.lock:
+                    self.log(f"capture of S{n} failed: {type(e).__name__}", aid)
             with self.lock:
                 for s in a["sources"]:
                     if s["n"] == n and s["url"] == url:
