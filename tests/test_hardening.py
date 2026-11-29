@@ -447,3 +447,33 @@ class LockHolds(AgentCase):
         self.assertEqual(a["pending"][0], "plan")
         self.agent.set_locked(aid, False)  # unlock: the waiting work runs
         self.assertEqual(self.a(aid)["plan_version"], v + 1)
+
+
+class OwnerCookie(ServerCase):
+    def test_a_contributor_link_never_replaces_an_owner_cookie(self):
+        aid, okey, ckey = self.create()
+        owner = self.key_cookie(aid, okey)
+        status, _, h = self.get(f"/a/{aid}?k={ckey}", owner)
+        self.assertEqual((status, h["Location"]), (303, f"/a/{aid}"))
+        self.assertNotIn("Set-Cookie", h)
+        # Without an owner cookie, the contributor link still sets its own.
+        status, _, h = self.get(f"/a/{aid}?k={ckey}")
+        self.assertIn(f"pa_{aid}={ckey}", h["Set-Cookie"])
+
+
+class CopiedFrom(AgentCase):
+    def test_copied_from_shows_only_for_a_public_source_or_the_admin(self):
+        priv, _, _ = self.create(visibility="private", idea="Secret plan.")
+        nid, _, _ = self.agent.copy_private(priv)
+        self.agent.set_visibility(nid, "public")
+        self.assertIsNone(self.agent.alembic_json(nid, "viewer")["copied_from"])
+        self.assertIsNone(self.agent.alembic_json(nid, "owner")["copied_from"])
+        self.assertEqual(
+            self.agent.alembic_json(nid, "owner", admin=True)["copied_from"],
+            priv,
+        )
+        pub, _, _ = self.create(visibility="public", idea="Open plan.")
+        cid, _, _ = self.agent.copy_private(pub)
+        self.assertEqual(
+            self.agent.alembic_json(cid, "owner")["copied_from"], pub
+        )

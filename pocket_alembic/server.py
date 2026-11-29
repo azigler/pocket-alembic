@@ -398,6 +398,14 @@ def make_handler(app):
             key_q = (qs.get("k") or [None])[0]
             if key_q is not None and not is_json and rest is None:
                 role = agent.role(aid, key_q)
+                held = self.key_for_request(aid)
+                if (
+                    role == "contributor"
+                    and held
+                    and agent.role(aid, held) == "owner"
+                ):
+                    # Never trade a valid owner cookie for a contributor one.
+                    return self._redirect(f"/a/{aid}")
                 if role in ("owner", "contributor"):
                     cookie = f"pa_{aid}={key_q}; Path=/a; HttpOnly; SameSite=Lax; Max-Age=31536000{self._secure()}"
                     return self._redirect(f"/a/{aid}", {"Set-Cookie": cookie})

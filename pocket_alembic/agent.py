@@ -2021,6 +2021,17 @@ class Agent:
             "comments": comments.get(("question", q["qid"]), []),
         }
 
+    def _copied_from(self, a, admin):
+        """The source of a copy, shown only when that source is public (or
+        to the Sprite owner): a private id never leaks through a copy."""
+        src = a.get("copied_from")
+        if not src:
+            return None
+        s = self.alembics.get(src)
+        if admin or (s and s["visibility"] == "public"):
+            return src
+        return None
+
     def alembic_json(self, aid, role, admin=False):
         """The contract shape the page and the kit render from. Keys are
         only ever added, never renamed."""
@@ -2094,7 +2105,7 @@ class Agent:
                 "paused": PAUSED_TEXT if a.get("paused") else None,
                 "direction": a.get("direction", ""),
                 "seed": bool(a.get("seed_id")),
-                "copied_from": a.get("copied_from"),
+                "copied_from": self._copied_from(a, admin),
                 "can_copy": bool(
                     admin or (role == "owner" and a["visibility"] == "public")
                 ),
