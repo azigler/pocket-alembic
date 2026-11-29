@@ -477,3 +477,88 @@ class CopiedFrom(AgentCase):
         self.assertEqual(
             self.agent.alembic_json(cid, "owner")["copied_from"], pub
         )
+
+
+class SeedLoaderRaces(AgentCase):
+    def seeds(self):
+        from tests.test_seeds import seeds
+
+        return seeds()[:2]
+
+    def test_an_id_taken_mid_load_is_retried_and_others_staging_kept(self):
+        import os
+
+        from pocket_alembic.seeds import (
+            CachedCapture,
+            FakeCapture,
+            load_seeds,
+            seed_aid,
+        )
+
+        alembics = os.path.join(self.cfg.data_dir, "alembics")
+        os.makedirs(alembics, exist_ok=True)
+        other = os.path.join(self.cfg.data_dir, ".seeding.424242", "x")
+        os.makedirs(other)
+        first = self.seeds()[0]["seed_id"]
+        target = seed_aid(first, set(os.listdir(alembics)))
+        inner = FakeCapture()
+
+        class Racing:
+            configured = True
+            done = False
+
+            def scrape(self, url):
+                if not Racing.done:  # a live create takes the id mid-load
+                    Racing.done = True
+                    d = os.path.join(alembics, target)
+                    os.makedirs(d)
+                    with open(os.path.join(d, "state.json"), "w") as f:
+                        f.write("{}")
+                return inner.scrape(url)
+
+        out = load_seeds(
+            self.seeds(),
+            self.cfg.data_dir,
+            CachedCapture(Racing()),
+            log=lambda *_: None,
+        )
+        aid = out[first][0]
+        self.assertNotEqual(aid, target)
+        with open(os.path.join(alembics, aid, "state.json")) as f:
+            a = json.load(f)
+        self.assertEqual(a["id"], aid)
+        self.assertTrue(all(v["name"].startswith(aid + "-") for v in a["versions"]))
+        self.assertTrue(os.path.isdir(other))  # another run's staging kept
+
+    def test_poll_adopts_new_seed_folders(self):
+        from pocket_alembic.seeds import CachedCapture, FakeCapture, load_seeds
+
+        out = load_seeds(
+            self.seeds(),
+            self.cfg.data_dir,
+            CachedCapture(FakeCapture()),
+            log=lambda *_: None,
+        )
+        self.agent.poll()
+        for aid, _ in out.values():
+            self.assertIn(aid, self.agent.alembics)
+
+
+class SeedIndexJson(ServerCase):
+    def test_index_json_adopts_new_seed_folders(self):
+        from pocket_alembic.seeds import CachedCapture, FakeCapture, load_seeds
+        from tests.test_seeds import seeds
+
+        out = load_seeds(
+            seeds()[:2],
+            self.cfg.data_dir,
+            CachedCapture(FakeCapture()),
+            log=lambda *_: None,
+        )
+        status, body, _ = self.get("/index.json")
+        self.assertEqual(status, 200)
+        ids = {n["id"] for n in json.loads(body)["nodes"]}
+        for aid, _ in out.values():
+            if self.agent.alembics[aid]["visibility"] == "public":
+                self.assertIn(aid, ids)
+        self.assertTrue(ids)

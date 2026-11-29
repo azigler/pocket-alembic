@@ -285,6 +285,39 @@ def build_seed(seed, aid, capture, folder, now=None):
     return a
 
 
+def _rekey(folder, old, new):
+    """Give a staged (not yet live) seed folder a new id."""
+    p = os.path.join(folder, "state.json")
+    with open(p) as f:
+        a = json.load(f)
+    a["id"] = new
+    for v in a.get("versions", []):
+        if v.get("name", "").startswith(old + "-"):
+            v["name"] = new + v["name"][len(old) :]
+    Agent._write_json(p, a)
+
+
+def _move_in(tmp, aid, alembics, taken, sid, tries=20):
+    """Rename the staged folder into place, one step (all or nothing). An
+    id taken meanwhile (a live create, another loader) gets a new one: the
+    staged folder is re-keyed and the rename retried. Returns the id."""
+    for _ in range(tries):
+        dest = os.path.join(alembics, aid)
+        if not os.path.exists(dest):
+            try:
+                os.rename(tmp, dest)
+                return aid
+            except OSError:
+                if not os.path.exists(dest):
+                    raise
+        taken |= set(os.listdir(alembics)) | {aid}
+        new = seed_aid(sid, taken)
+        _rekey(tmp, aid, new)
+        taken.add(new)
+        aid = new
+    raise RuntimeError(f"no free id for seed {sid}")
+
+
 def load_seeds(seeds, data_dir, capture, log=print):
     """Load every seed not already loaded. Returns {seed_id: (aid, "new" |
     "kept")}. Never touches an Alembic it did not make."""
@@ -292,8 +325,10 @@ def load_seeds(seeds, data_dir, capture, log=print):
     os.makedirs(alembics, exist_ok=True)
     have = existing_seeds(alembics)
     taken = set(os.listdir(alembics))
-    staging = os.path.join(os.path.abspath(data_dir), ".seeding")
-    os.makedirs(staging, exist_ok=True)
+    # This run's own staging dir: another run (or a crashed one) keeps its own.
+    staging = os.path.join(os.path.abspath(data_dir), f".seeding.{os.getpid()}")
+    shutil.rmtree(staging, ignore_errors=True)
+    os.makedirs(staging)
     out = {}
     for seed in seeds:
         sid = seed["seed_id"]
@@ -307,7 +342,8 @@ def load_seeds(seeds, data_dir, capture, log=print):
         shutil.rmtree(tmp, ignore_errors=True)
         os.makedirs(tmp)
         a = build_seed(seed, aid, capture, tmp)
-        os.rename(tmp, os.path.join(alembics, aid))  # one step: all or nothing
+        aid = _move_in(tmp, aid, alembics, taken, sid)
+        a["id"] = aid
         have[sid] = aid
         out[sid] = (aid, "new")
         failed = sum(
@@ -320,4 +356,3 @@ def load_seeds(seeds, data_dir, capture, log=print):
         )
     shutil.rmtree(staging, ignore_errors=True)
     return out
-

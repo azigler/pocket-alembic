@@ -158,10 +158,12 @@ python3 scripts/load-seeds.py --env-file /home/sprite/alembic.env
 It makes no model call (a seed with no plan keeps none), captures each
 distinct source URL raw once through Firecrawl (`--no-fetch` for fake
 pages), builds a version and an on-disk snapshot per answer, and takes
-ONE Sprite checkpoint, `seeds-loaded`. Each Alembic is written to a
-hidden folder and renamed into `data/alembics/` in one step; the running
-service adopts new folders on its next page load or poll, and the loader
-never writes `global.json`. Running it again keeps what is there (same
+ONE Sprite checkpoint, `seeds-loaded`. Each Alembic is written to this
+run's own hidden folder (`data/.seeding.<pid>`) and renamed into
+`data/alembics/` in one step; if a live Alembic took its id meanwhile,
+the seed gets the next free id and the rename is retried. The running
+service adopts new folders on its next page load, `/index.json` read or
+poll, and the loader never writes `global.json`. Running it again keeps what is there (same
 `seed_id`, same Alembic, same readable id).
 
 ### URLs

@@ -824,6 +824,7 @@ class Agent:
 
     def poll(self):
         """Read new allowlisted mail through the gateway. Oldest first."""
+        self.adopt_new()  # folders the seed loader renamed in meanwhile
         if not self.cfg.intake_on or not self.mail.configured:
             self.resume_all()
             return 0

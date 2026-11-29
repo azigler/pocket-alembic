@@ -337,6 +337,7 @@ def make_handler(app):
                 )
                 return self._html(200, html)
             if path == "/index.json":
+                agent.adopt_new()
                 return self._json(agent.index_json())
             if path == "/events":
                 return self._sse(None)
