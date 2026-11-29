@@ -124,6 +124,7 @@ class Agent:
         self.model = model
         self.cp = checkpoints
         self.page_url = page_url
+        self._fetch_failures = {}
         self.lock = threading.RLock()
         self.data = os.path.abspath(cfg.data_dir)
         os.makedirs(self.data, exist_ok=True)
@@ -682,7 +683,24 @@ class Agent:
             if mailmod.is_allowed(
                 mailmod.address_of(item.get("from", "")), self.cfg.allowlist
             ):
-                item = self.mail.get(item["message_id"]) or item
+                mid = item["message_id"]
+                try:
+                    item = self.mail.get(mid, item.get("thread_id", "")) or item
+                except (GatewayError, OSError, ValueError) as e:
+                    # One unreadable message never blocks the rest. It is
+                    # retried on later polls, then skipped after 5 tries.
+                    n = self._fetch_failures.get(mid, 0) + 1
+                    self._fetch_failures[mid] = n
+                    if n == 1 or n >= 5:
+                        with self.lock:
+                            self.log(
+                                f"could not fetch one message (try {n}, HTTP {getattr(e, 'status', '?')})"
+                                + ("; skipped" if n >= 5 else "")
+                            )
+                            if n >= 5:
+                                self.state["seen"].append(mid)
+                            self.save()
+                    continue
             self.handle(item)
         if not new:
             self.run_pending()

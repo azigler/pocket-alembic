@@ -35,6 +35,8 @@ import time
 import urllib.parse
 from email.utils import getaddresses, parseaddr
 
+from .gateway import GatewayError
+
 DROP_LABELS = {"unauthenticated", "spam", "blocked", "trash"}
 
 
@@ -242,14 +244,36 @@ class Mail:
             (data or {}).get("messages", []) if isinstance(data, dict) else []
         )
 
-    def get(self, message_id):
+    def get(self, message_id, thread_id=""):
+        """One full message. Falls back to its thread when the gateway
+        refuses the message route.
+
+        Seen live 2026-11-29: the Sprites gateway answers 403 "endpoint is
+        not supported by the AgentMail connector" for a message id that
+        contains "=" (common in Gmail ids), encoded or not. The thread route
+        (GET /v0/inboxes/{inbox}/threads/{thread_id},
+        https://docs.agentmail.to/api-reference/inboxes/threads/get) returns
+        the same message with its text.
+        """
+        try:
+            _, data = self.c.request(
+                "GET",
+                self._inbox_path(
+                    "/messages/" + urllib.parse.quote(message_id, safe="")
+                ),
+            )
+            return data if isinstance(data, dict) else {}
+        except GatewayError as e:
+            if not thread_id or e.status != 403:
+                raise
         _, data = self.c.request(
             "GET",
-            self._inbox_path(
-                "/messages/" + urllib.parse.quote(message_id, safe="")
-            ),
+            self._inbox_path("/threads/" + urllib.parse.quote(thread_id, safe="")),
         )
-        return data if isinstance(data, dict) else {}
+        for m in (data or {}).get("messages", []) if isinstance(data, dict) else []:
+            if m.get("message_id") == message_id:
+                return m
+        raise GatewayError(404, "message not in its thread", message_id)
 
     def send(self, to, subject, text, in_reply_to=None):
         rcpts = addresses(to)

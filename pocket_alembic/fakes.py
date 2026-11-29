@@ -70,6 +70,7 @@ class FakeWorld:
         reply_to=None,
         cc=None,
         auth=None,
+        message_id=None,
     ):
         with self.lock:
             n = next(self._ids)
@@ -81,7 +82,7 @@ class FakeWorld:
             m = {
                 "inbox_id": self.inbox_id,
                 "thread_id": thread,
-                "message_id": f"<m{n}@example.com>",
+                "message_id": message_id or f"<m{n}@example.com>",
                 "labels": labels or ["received"],
                 "timestamp": f"2026-11-29T10:{n:02d}:00Z",
                 "from": sender,
@@ -286,9 +287,27 @@ class _Handler(BaseHTTPRequestHandler):
                     "thread_id": rec["thread_id"],
                 },
             )
+        mt = re.match(r"^/threads/([^/]+)$", sub)
+        if mt and method == "GET":
+            tid = unquote(mt.group(1))
+            msgs = [
+                x
+                for x in w.messages
+                if x["thread_id"] == tid and not x.get("_no_thread")
+            ]
+            if not msgs:
+                return self._send(404, {"name": "NotFoundError", "message": sub})
+            return self._send(200, {"thread_id": tid, "messages": msgs})
         mm = re.match(r"^/messages/(.+)$", sub)
         if mm and method == "GET":
             mid = unquote(mm.group(1))
+            if "=" in mid:
+                # Seen live 2026-11-29: the Sprites gateway refuses a message
+                # id with "=" (common in Gmail ids), encoded or not.
+                return self._send(
+                    403,
+                    {"error": "endpoint is not supported by the AgentMail connector"},
+                )
             for x in w.messages:
                 if x["message_id"] == mid:
                     return self._send(200, x)

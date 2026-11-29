@@ -69,6 +69,38 @@ class IntakeAllowlist(AgentCase):
         self.assertEqual(len(self.world.sent), 1)
 
 
+class FetchFallback(AgentCase):
+    """Seen live 2026-11-29: the gateway refuses a message id with "=" (403)."""
+
+    def test_answer_with_equals_in_id_is_read_through_its_thread(self):
+        self.send_goal()
+        q = self.world.last_sent()
+        self.world.deliver(
+            ALLOWED,
+            "Re: " + q["subject"],
+            "B",
+            in_reply_to=q["message_id"],
+            message_id="<CAD+x=r1@example.com>",
+        )
+        self.agent.poll()
+        answered = [x for x in self.agent.state["questions"] if x.get("answer")]
+        self.assertEqual(len(answered), 1)
+
+    def test_one_unreadable_message_does_not_block_the_next(self):
+        bad = self.world.deliver(
+            ALLOWED, "Goal one", "Plan one.", message_id="<bad=1@example.com>"
+        )
+        bad["_no_thread"] = True  # the thread route will not return it either
+        self.world.deliver(ALLOWED, "Goal two", "Plan two. https://example.com/a")
+        self.agent.poll()
+        self.assertIsNotNone(self.agent.state["goal"])
+        self.assertEqual(self.agent.state["goal"]["subject"], "Goal two")
+        for _ in range(4):
+            self.agent.poll()
+        self.assertIn("<bad=1@example.com>", self.agent.state["seen"])
+        texts = [e["text"] for e in self.agent.state["events"]]
+        self.assertEqual(sum("could not fetch" in x for x in texts), 2)
+
 class Svix(unittest.TestCase):
     secret = "whsec_" + base64.b64encode(os.urandom(24)).decode()
 
