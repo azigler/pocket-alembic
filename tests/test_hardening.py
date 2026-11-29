@@ -1,0 +1,163 @@
+"""Fixes from the fifth review: prompt expansion, spend caps, the client
+IP, the public feed, connector checks, streams and slow bodies, model
+JSON, wedges, the lock, cookies, copied_from, the seed loader, /login.
+Each test was written red against the code before its fix."""
+
+from pocket_alembic import model as modelmod
+
+from tests.test_page import ServerCase
+from tests.util import AgentCase
+
+
+class PromptExpansion(AgentCase):
+    def test_user_text_with_placeholders_is_never_expanded(self):
+        text = modelmod.load_prompt(
+            "plan",
+            goal="{{details}} {{sources}}",
+            sources="zzsrczz",
+            details="zzdetailzz",
+            comments="{{answers}}",
+            answers="zzanszz",
+            reopened="",
+        )
+        self.assertIn("{{details}} {{sources}}", text)
+        self.assertEqual(text.count("zzdetailzz"), 1)
+        self.assertEqual(text.count("zzsrczz"), 1)
+        self.assertEqual(text.count("zzanszz"), 1)
+        self.assertIn("{{answers}}", text)
+
+    def test_goal_with_placeholders_reaches_the_model_literally(self):
+        aid, _, _ = self.create(idea="Plan it. {{details}}" * 20, links=[])
+        self.agent.add_detail(aid, "x" * 900, "Kim")
+        plan_prompts = [p for p in self.world.prompts if "TASK: plan" in p]
+        self.assertTrue(plan_prompts)
+        for p in self.world.prompts:
+            self.assertLess(len(p), modelmod.PROMPT_MAX + 1)
+            self.assertLessEqual(p.count("x" * 900), 1)
+            self.assertIn("{{details}}", p.split("GOAL:", 1)[-1])
+
+    def test_total_prompt_and_each_value_are_capped(self):
+        big = "y" * 500_000
+        text = modelmod.load_prompt(
+            "plan",
+            goal=big,
+            sources=big,
+            details=big,
+            comments=big,
+            answers="short answers",
+            reopened="",
+        )
+        self.assertLessEqual(len(text), modelmod.PROMPT_MAX)
+        self.assertIn("short answers", text)  # a small value is kept whole
+        self.assertIn("GOAL:", text)
+
+    def test_fields_are_capped_for_the_prompt(self):
+        aid, _, _ = self.create(links=[])
+        a = self.a(aid)
+        a["details"].append({"by": "Kim", "text": "d" * 5000, "at": ""})
+        a["goal"]["text"] = "g" * 9000
+        a["comments"].append(
+            {
+                "id": "c9",
+                "on": {"kind": "source", "ref": "1"},
+                "by": "Sam",
+                "text": "c" * 5000,
+                "at": "",
+            }
+        )
+        self.assertLessEqual(
+            self.agent._details_for_prompt(a).count("d"),
+            modelmod.FIELD_MAX + 20,
+        )
+        self.assertLessEqual(
+            len(self.agent._goal_text(a)), modelmod.GOAL_MAX + 200
+        )
+        self.assertLessEqual(
+            self.agent._comments_for_prompt(a).count("c"),
+            modelmod.FIELD_MAX + 40,
+        )
+
+
+class SpendBudget(AgentCase):
+    def calls(self):
+        return len(self.world.prompts)
+
+    def test_per_alembic_model_cap_pauses_the_step_never_sticks(self):
+        self.agent.cfg.model_calls_per_alembic_day = 2
+        aid, _, _ = self.create()  # plan v0 + question 1 = 2 calls
+        self.assertEqual(self.calls(), 2)
+        self.answer(aid, letter="A")  # the plan call is over the cap
+        a = self.a(aid)
+        self.assertEqual(self.calls(), 2)
+        self.assertEqual(a["pending"][0], "plan")
+        self.assertFalse(a["stuck"])
+        self.assertEqual(a["attempts"], 0)
+        j = self.agent.alembic_json(aid, "owner")
+        self.assertEqual(j["paused"], "today's budget is used")
+        self.agent.resume_all()  # a resume waits too: no loop, no call
+        self.assertEqual(self.calls(), 2)
+        # The next UTC day the step runs and the pause clears.
+        self.agent.g["budget"]["day"] = "2000-01-01"
+        self.agent.resume_all()
+        self.assertGreater(self.calls(), 2)
+        self.assertIsNone(self.agent.alembic_json(aid, "owner")["paused"])
+
+    def test_restore_loop_is_bounded(self):
+        self.agent.cfg.model_calls_per_alembic_day = 6
+        aid, _, _ = self.create()
+        self.answer(aid, letter="A")
+        for _ in range(10):
+            self.agent.restore(aid, 0)
+        self.assertLessEqual(self.calls(), 6)
+
+    def test_global_cap_spans_alembics_admin_owned_included(self):
+        self.agent.cfg.model_calls_per_day = 3
+        self.create()
+        aid, _, _ = self.agent.create(
+            "An admin plan.", [], via="page", owner_key=False
+        )
+        self.assertEqual(self.calls(), 3)
+        self.assertEqual(self.a(aid)["pending"], ["ask"])
+        self.assertTrue(self.a(aid)["paused"])
+
+    def test_checkpoint_cap_and_fold_count(self):
+        self.agent.cfg.checkpoints_per_alembic_day = 1
+        aid, _, _ = self.create()
+        self.assertEqual(len(self.agent.cp.list()), 1)
+        self.agent.add_detail(aid, "A note to fold.", "Kim")
+        self.agent.fold(aid)
+        self.assertEqual(len(self.agent.cp.list()), 1)
+        self.assertEqual(self.a(aid)["pending"][0], "checkpoint")
+        self.assertTrue(self.a(aid)["paused"])
+
+    def test_whole_sprite_restore_safety_checkpoint_is_never_blocked(self):
+        self.agent.cfg.checkpoints_per_day = 1
+        self.create()
+        first = self.agent.cp.list()[-1]["id"]
+        self.agent.restore_sprite(first)
+        comments = [c["comment"] for c in self.agent.cp.list()]
+        self.assertTrue(any(c.startswith("pre-restore") for c in comments))
+
+
+class ClientIp(ServerCase):
+    def test_a_forged_leftmost_hop_does_not_dodge_the_ip_cap(self):
+        self.agent.cfg.page_goals_per_ip_day = 2
+        codes = [
+            self.post(
+                "/new",
+                {"idea": f"idea {n}"},
+                {"X-Forwarded-For": f"2001:db8::1:{n}, 2001:db8::7"},
+            )[0]
+            for n in range(1, 5)
+        ]
+        self.assertEqual(codes, [303, 303, 429, 429])
+
+    def test_platform_header_wins_when_configured(self):
+        self.agent.cfg.page_goals_per_ip_day = 1
+        self.app.cfg.client_ip_header = "Fly-Client-IP"
+        h1 = {"Fly-Client-IP": "2001:db8::8", "X-Forwarded-For": "2001:db8::a1"}
+        h2 = {"Fly-Client-IP": "2001:db8::8", "X-Forwarded-For": "2001:db8::a2"}
+        h3 = {"Fly-Client-IP": "2001:db8::9", "X-Forwarded-For": "2001:db8::a2"}
+        self.assertEqual(self.post("/new", {"idea": "one"}, h1)[0], 303)
+        self.assertEqual(self.post("/new", {"idea": "two"}, h2)[0], 429)
+        self.assertEqual(self.post("/new", {"idea": "three"}, h3)[0], 303)

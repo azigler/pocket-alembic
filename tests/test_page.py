@@ -292,7 +292,7 @@ class Create(ServerCase):
         self.assertEqual(self.post("/new", {"idea": "  "})[0], 400)
         self.assertEqual(self.agent.alembics, {})
 
-    def test_per_ip_cap_uses_the_forwarded_first_hop(self):
+    def test_per_ip_cap_uses_the_forwarded_last_hop(self):
         self.agent.cfg.page_goals_per_ip_day = 2
         a = {"X-Forwarded-For": "2001:db8::1, 2001:db8::99"}
         b = {"X-Forwarded-For": "2001:db8::2"}

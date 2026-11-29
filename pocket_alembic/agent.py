@@ -37,7 +37,14 @@ from .checkpoint import CheckpointError
 from .gateway import GatewayError
 from .ids import new_id, valid_id
 from .loop import before_reopen, validate_reread
-from .model import first_json_object, load_prompt
+from .model import (
+    FIELD_MAX,
+    GOAL_MAX,
+    SOURCE_MAX,
+    clip,
+    first_json_object,
+    load_prompt,
+)
 from .plangraph import (
     eject_json,
     eject_md,
@@ -49,7 +56,7 @@ from .plangraph import (
 )
 
 MAX_ATTEMPTS = 3
-SOURCE_CHARS = 4000
+SOURCE_CHARS = SOURCE_MAX  # one source's text in a plan prompt
 TEXT_MAX = 2000
 NAME_MAX = 40
 STEPS = ("capture", "plan", "checkpoint", "ask")
@@ -66,6 +73,11 @@ NOTE_KINDS = {
     "change": ("question change", "question changes"),
 }
 AGENT_NAME = "Alembic"
+PAUSED_TEXT = "today's budget is used"
+
+
+class BudgetPaused(Exception):
+    """Today's spend budget is used: the step waits for the next UTC day."""
 
 
 def utc_now():
@@ -139,6 +151,8 @@ def new_alembic(aid, title, text, links, visibility, via):
         "attempts": 0,
         "stuck": "",
         "stuck_at": 0,
+        # "budget" while a step waits for tomorrow's spend budget.
+        "paused": None,
         "pending_checkpoint": None,
         "restore_to": None,
         "rev": 0,
@@ -651,6 +665,41 @@ class Agent:
             bucket[k] = bucket.get(k, 0) + 1
             self.save_global()
             return True, ""
+
+    def _spend(self, a, kind, take=True):
+        """THE budget gate: every model call ("model") and every Sprite
+        checkpoint ("checkpoint") passes here, per Alembic and in all, per
+        UTC day. Over a cap it raises BudgetPaused (the step waits); else
+        it counts one (take=False only checks)."""
+        caps = {
+            "model": (
+                self.cfg.model_calls_per_day,
+                self.cfg.model_calls_per_alembic_day,
+            ),
+            "checkpoint": (
+                self.cfg.checkpoints_per_day,
+                self.cfg.checkpoints_per_alembic_day,
+            ),
+        }
+        total_cap, per_cap = caps[kind]
+        with self.lock:
+            b = self.g.setdefault("budget", {})
+            if b.get("day") != utc_day():
+                b.clear()
+                b["day"] = utc_day()
+            c = b.setdefault(kind, {"total": 0, "by_alembic": {}})
+            per = c["by_alembic"].get(a["id"], 0)
+            if c["total"] >= total_cap or per >= per_cap:
+                raise BudgetPaused(kind)
+            if take:
+                c["total"] += 1
+                c["by_alembic"][a["id"]] = per + 1
+                self.save_global()
+
+    def _complete(self, a, prompt, **kw):
+        """One model call, through the budget gate."""
+        self._spend(a, "model")
+        return self.model.complete(prompt, **kw)
 
     def page_create_ok(self, ip):
         return self._count_goal(
@@ -1281,6 +1330,15 @@ class Agent:
                     return
                 try:
                     getattr(self, "_step_" + step)(aid)
+                except BudgetPaused:
+                    # Over today's budget: the step stays first in line and
+                    # waits for the next UTC day. Not a failure, no retry.
+                    with self.lock:
+                        if a.get("paused") != "budget":
+                            a["paused"] = "budget"
+                            self.log(f"step {step} paused: {PAUSED_TEXT}", aid)
+                            self.touch(a, ["stage"])
+                    return
                 except (
                     GatewayError,
                     CheckpointError,
@@ -1308,7 +1366,11 @@ class Agent:
                     if a["pending"] and a["pending"][0] == step:
                         a["pending"].pop(0)
                     a["attempts"] = 0
-                    self.save_alembic(a)
+                    if a.get("paused"):
+                        a["paused"] = None
+                        self.touch(a, ["stage"])
+                    else:
+                        self.save_alembic(a)
 
     def _capture_pending(self, aid):
         """Capture every source still marked pending, one at a time."""
@@ -1344,13 +1406,17 @@ class Agent:
                 except FileNotFoundError:
                     pass
             out.append(
-                f"[S{s['n']}] {s['url']} (status {s.get('status')})\n{body}"
+                f"[S{s['n']}] {clip(s['url'], 300)} (status {s.get('status')})\n"
+                + clip(body, SOURCE_CHARS)
             )
         return "\n\n".join(out) or "(no sources)"
 
     @staticmethod
     def _details_for_prompt(a):
-        lines = [f"- from {d['by']}: {d['text']}" for d in a["details"]]
+        lines = [
+            f"- from {d['by']}: {clip(d['text'], FIELD_MAX)}"
+            for d in a["details"]
+        ]
         return "\n".join(lines) or "(none)"
 
     @staticmethod
@@ -1364,12 +1430,15 @@ class Agent:
                 if q.get("answer_letter")
                 else q["answer"]
             )
-            lines.append(f"{q['qid']}: {q['text']}\nAnswer: {ans}")
+            lines.append(
+                f"{q['qid']}: {clip(q['text'], FIELD_MAX)}\n"
+                f"Answer: {clip(ans, FIELD_MAX)}"
+            )
         return "\n\n".join(lines) or "(none yet)"
 
     @staticmethod
     def _goal_text(a):
-        t, g = a["title"], a["goal"]["text"]
+        t, g = clip(a["title"], 120), clip(a["goal"]["text"], GOAL_MAX)
         if a.get("via") == "page" or g.startswith(t.rstrip(".")):
             return g
         return f"{t}\n\n{g}"
@@ -1392,7 +1461,9 @@ class Agent:
                     else f"step {on['ref']}"
                 )
             )
-            lines.append(f"- {c['id']} {c['by']} on {where}: {c['text']}")
+            lines.append(
+                f"- {c['id']} {c['by']} on {where}: {clip(c['text'], FIELD_MAX)}"
+            )
         return "\n".join(lines) or "(none)"
 
     @staticmethod
@@ -1404,8 +1475,9 @@ class Agent:
             h = q["history"][-1]
             lines.append(
                 f"{q['qid']} ({q['status'].upper()}): {q['text']}\n"
-                f"  before: {h.get('text_before')} / answer {h.get('answer_before')}\n"
-                f"  why it changed: {h.get('why_changed')}"
+                f"  before: {clip(h.get('text_before'), FIELD_MAX)}"
+                f" / answer {clip(h.get('answer_before'), FIELD_MAX)}\n"
+                f"  why it changed: {clip(h.get('why_changed'), FIELD_MAX)}"
             )
         return "\n".join(lines) or "(none)"
 
@@ -1419,7 +1491,7 @@ class Agent:
             ans = q.get("answer")
             lines.append(
                 f"{q['qid']} [{q.get('status')}] {q['text']} {opts}"
-                + (f"\n  answer: {ans}" if ans else "")
+                + (f"\n  answer: {clip(ans, FIELD_MAX)}" if ans else "")
             )
         return "\n".join(lines) or "(no questions yet)"
 
@@ -1435,7 +1507,10 @@ class Agent:
                         body = re.sub(r"\s+", " ", f.read(chars))
                 except FileNotFoundError:
                     pass
-            out.append(f"[S{s['n']}] {s['url']} {s.get('title', '')}\n  {body}")
+            out.append(
+                f"[S{s['n']}] {clip(s['url'], 300)} {clip(s.get('title', ''), 200)}"
+                f"\n  {clip(body, chars)}"
+            )
         return "\n".join(out) or "(no sources)"
 
     def _plan_from_reply(self, a, reply, last_try):
@@ -1491,8 +1566,8 @@ class Agent:
             )
             folding = [e["id"] for e in a["inbox"] if e["folded"] is None]
             last_try = a["attempts"] >= MAX_ATTEMPTS - 1
-        reply = self.model.complete(
-            prompt, max_tokens=max(self.cfg.max_tokens, PLAN_TOKENS)
+        reply = self._complete(
+            a, prompt, max_tokens=max(self.cfg.max_tokens, PLAN_TOKENS)
         ).strip()
         if not reply:
             raise ValueError("empty plan from model")
@@ -1548,6 +1623,7 @@ class Agent:
             batch = [e for e in a["inbox"] if not e["reread"]]
             if not batch or a["stage"] == "locked":
                 return
+            self._spend(a, "model", take=False)  # over budget: wait first
             if not self._reread_ok(a):
                 for e in batch:
                     e["reread"] = True
@@ -1568,7 +1644,7 @@ class Agent:
                 events=events,
             )
             comment_ids = [e["id"] for e in batch if e["kind"] == "comment"]
-        reply_text = self.model.complete(prompt)
+        reply_text = self._complete(a, prompt)
         with self.lock:
             try:
                 replies, changes = validate_reread(
@@ -1782,6 +1858,7 @@ class Agent:
             if c.get("comment") == comment:
                 cid = c["id"]
         if not cid:
+            self._spend(a, "checkpoint")
             cid = self.cp.create(comment)
         with self.lock:
             a["versions"].append(
@@ -1817,7 +1894,7 @@ class Agent:
                 details=self._details_for_prompt(a),
                 answers=self._answers_for_prompt(a),
             )
-        q = validate_question(first_json_object(self.model.complete(prompt)))
+        q = validate_question(first_json_object(self._complete(a, prompt)))
         with self.lock:
             if q["done"]:
                 return self._finish(a)
@@ -1944,6 +2021,7 @@ class Agent:
                 "role": role,
                 "rev": a["rev"],
                 "stage": a["stage"],
+                "paused": PAUSED_TEXT if a.get("paused") else None,
                 "direction": a.get("direction", ""),
                 "seed": bool(a.get("seed_id")),
                 "copied_from": a.get("copied_from"),

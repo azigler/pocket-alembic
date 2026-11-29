@@ -103,6 +103,21 @@ shaped it), plus `plan.node_comments` and `plan.eject`.
   Alembic and `ALEMBIC_REREADS_PER_DAY` (150) in all, per UTC day. Over a
   cap the events wait for Fold. With `openai/gpt-4o-mini` a re-read is a
   few thousand tokens, a fraction of a cent.
+- **The spend budget.** On top of that, EVERY model call (plan, question,
+  re-read; after an answer, a restore or a Fold too) and every Sprite
+  checkpoint passes one gate per UTC day:
+  `ALEMBIC_MODEL_CALLS_PER_ALEMBIC_DAY` (40),
+  `ALEMBIC_MODEL_CALLS_PER_DAY` (400, all Alembics),
+  `ALEMBIC_CHECKPOINTS_PER_ALEMBIC_DAY` (40) and
+  `ALEMBIC_CHECKPOINTS_PER_DAY` (300). The Sprite owner's Alembics and the
+  seeds count too. Over a cap the step waits, first in line, and the page
+  says "paused: today's budget is used"; it runs the next UTC day. It is
+  never a failure and never a retry loop. The safety checkpoint before a
+  whole-Sprite restore is never blocked.
+- **Prompt size.** Placeholders are filled in one pass, so user text that
+  says `{{details}}` stays literal. Each user field is cut for the prompt
+  (1000 characters; the goal 2000; one source 3000) and a whole prompt is
+  at most 40000 characters (the biggest parts are cut first).
 - **What it may do.** Reply to each new comment (a comment the model
   skips still gets a factual reply: what changed, or that nothing did),
   and make at most 2 changes: `reopen` an answered question, `change` one
@@ -198,9 +213,15 @@ never writes `global.json`. Running it again keeps what is there (same
   public/private choice (private is the default). Caps: per client IP per
   UTC day (`ALEMBIC_PAGE_GOALS_PER_IP_DAY`, default 3) and a daily total
   shared with mail (`ALEMBIC_GOALS_PER_DAY`, default 50). The IP is the
-  first `X-Forwarded-For` hop when present, else the peer address. That
-  is best effort: a client can forge the header. Only a keyed digest of
-  the IP is stored. A hidden honeypot field drops simple bots.
+  RIGHTMOST `X-Forwarded-For` hop (the one the platform proxy appended;
+  hops to its left come from the client and can be forged), else the
+  peer address. When the platform sets its own client-IP header, name it
+  in `ALEMBIC_CLIENT_IP_HEADER` (for example `Fly-Client-IP`): then that
+  header is used, else the peer address, and `X-Forwarded-For` is
+  ignored. If more than one proxy appends a hop, the rightmost hop is the
+  inner proxy and every visitor shares one cap: set the header then.
+  Only a keyed digest of the IP is stored. A hidden honeypot field drops
+  simple bots.
 - **By mail.** AgentMail through its Sprites connector. A new mail from
   an allowed, authenticated sender creates a private Alembic. The ONE
   reply gives its ID, the owner link and the contributor link. No other
