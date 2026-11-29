@@ -14,6 +14,14 @@
   var page = body.getAttribute('data-page');
 
   // ---- tiny DOM helpers (text only) ----
+  // An answer that repeats its own letter ("A. Six drinks") shows once: "A: Six drinks".
+  function stripLetter(text, letter) {
+    text = text == null ? '' : String(text);
+    if (!letter) return text;
+    var re = new RegExp('^\\s*' + String(letter).replace(/[^A-Za-z0-9]/g, '') + '\\s*[.):]\\s+');
+    return text.replace(re, '');
+  }
+
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -613,7 +621,7 @@
             null,
             q.answer_letter ? q.answer_letter + ': ' : 'In their words: ',
           ),
-          el('span', null, q.answer),
+          el('span', null, stripLetter(q.answer, q.answer_letter)),
         );
         if (q.answer_letter && q.answer_letter === q.pick)
           add(a, ' ', el('em', 'pa-pick-tag', "(the agent's pick)"));
