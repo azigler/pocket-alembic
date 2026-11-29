@@ -676,7 +676,6 @@ def make_handler(app):
                 "read",
                 "node",
                 "interview",
-                "copy",
             }
             adders = {"source", "detail", "comment"}
             if action in owner_only and role != "owner":

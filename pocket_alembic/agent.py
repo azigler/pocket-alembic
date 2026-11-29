@@ -2107,9 +2107,7 @@ class Agent:
                 "direction": a.get("direction", ""),
                 "seed": bool(a.get("seed_id")),
                 "copied_from": self._copied_from(a, admin),
-                "can_copy": bool(
-                    admin or (role == "owner" and a["visibility"] == "public")
-                ),
+                "can_copy": bool(admin or a["visibility"] == "public"),
                 "goal": {
                     "text": a["goal"]["text"],
                     "created_at": a["goal"]["created_at"],

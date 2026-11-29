@@ -556,3 +556,40 @@ class ViewerHint(ServerCase):
         self.assertEqual(status, 200)
         self.assertIn("Add a note", html)
         self.assertNotIn("pa-viewer-hint", html)
+
+
+class TryItYourself(ServerCase):
+    """Zig 11-29: any visitor can copy a PUBLIC Alembic into their own."""
+
+    def test_viewer_copies_a_public_alembic_into_a_private_one(self):
+        aid, _, _ = self.create(visibility="public")
+        status, html, _ = self.get(f"/a/{aid}")
+        self.assertIn("Try this one yourself", html)
+        status, html, _ = self.post(f"/a/{aid}/copy", {"at": "current"})
+        self.assertEqual(status, 200, html[:200])
+        new = [n for n in self.agent.alembics if n != aid]
+        self.assertEqual(len(new), 1)
+        self.assertEqual(self.agent.alembics[new[0]]["visibility"], "private")
+        self.assertIn(f"/a/{new[0]}?k=", html)  # its links, shown once
+
+    def test_viewer_cannot_copy_a_private_alembic(self):
+        aid, _, _ = self.create(visibility="private")
+        status, _, _ = self.post(f"/a/{aid}/copy", {"at": "current"})
+        self.assertEqual(status, 404)
+        self.assertEqual(list(self.agent.alembics), [aid])
+
+    def test_visitor_copies_share_the_daily_create_cap(self):
+        self.agent.cfg.page_goals_per_ip_day = 1
+        aid, _, _ = self.create(visibility="public")
+        self.assertEqual(self.post(f"/a/{aid}/copy", {"at": "current"})[0], 200)
+        self.assertEqual(self.post(f"/a/{aid}/copy", {"at": "current"})[0], 429)
+
+    def test_a_locked_public_alembic_can_be_copied(self):
+        aid, _, _ = self.create(visibility="public")
+        self.agent.set_locked(aid, True)
+        self.assertEqual(self.post(f"/a/{aid}/copy", {"at": "current"})[0], 200)
+
+    def test_owner_still_sees_make_a_private_copy(self):
+        aid, okey, _ = self.create(visibility="public")
+        _, html, _ = self.get(f"/a/{aid}", {"Cookie": f"pa_{aid}={okey}"})
+        self.assertIn("Make a private copy", html)

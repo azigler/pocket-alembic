@@ -135,10 +135,12 @@ shaped it), plus `plan.node_comments` and `plan.eject`.
   ("3 new: 1 comment, 1 agent reply, 1 question change"), cleared by
   "Mark all read".
 
-### A private copy
+### A private copy ("Try this one yourself")
 
-`POST /a/<id>/copy` (the Sprite owner on any Alembic, or the owner of a
-public one) makes a NEW private Alembic with the same goal, sources (the
+`POST /a/<id>/copy` makes a NEW private Alembic. Anyone may copy a PUBLIC
+Alembic (a visitor's copy counts against the same daily create caps as the
+Start form); only the Sprite owner copies a private one. The copy is a NEW
+private Alembic with the same goal, sources (the
 captured raw files are copied, never fetched again), notes and answered
 questions; no comments. `at=before-reopen` rolls each reopened question
 back to its answer before the reopen. The copy gets new owner and
@@ -185,7 +187,7 @@ poll, and the loader never writes `global.json`. Running it again keeps what is 
 | `POST /new` | create from the page form |
 | `POST /a/<id>/answer`, `settings`, `restore`, `contributor-key`, `retry`, `fold`, `read`, `node`, `interview` | owner |
 | `POST /a/<id>/source`, `detail`, `comment` | owner or contributor |
-| `POST /a/<id>/copy` | a new private copy: the Sprite owner, or the owner of a public Alembic |
+| `POST /a/<id>/copy` | a new private copy: anyone, of a public Alembic (daily create caps apply); the Sprite owner, of any |
 | `POST /login`, `/logout`, `/admin/poll`, `/admin/restore` | the Sprite owner |
 
 ### Keys and visibility

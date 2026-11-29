@@ -458,24 +458,30 @@ def render_alembic(agent, aid, role, reveal=None, admin=False):
                 f' <form method="post" action="/a/{_e(aid)}/interview" class="pa-form pa-live-form inline">'
                 '<button class="pa-btn pa-primary">Start the interview</button></form>'
             )
-        if admin or a["visibility"] == "public":
-            flux = any(q.get("status") == "reopened" for q in a["questions"])
-            choice = (
-                '<label><input type="radio" name="at" value="current" checked> as it is now</label>'
-                '<label><input type="radio" name="at" value="before-reopen"> as it was before'
-                " the last reopen</label>"
-                if flux
-                else '<input type="hidden" name="at" value="current">'
-            )
-            out.append(
-                f'<form method="post" action="/a/{_e(aid)}/copy" class="pa-form pa-copy">'
-                "<h3>Make a private copy</h3><p class=pa-hint>A new private Alembic with the"
-                " same goal, sources (no new fetch), notes and answered questions, and new"
-                " links shown once.</p>"
-                f"{choice}"
-                '<button class="pa-btn">Make a private copy</button></form>'
-            )
         out.append("</section>")
+    # "Try this one yourself" (Zig 11-29: demo only what a visitor can do):
+    # anyone may copy a PUBLIC Alembic into a new private one of their own;
+    # only the Sprite owner copies a private one.
+    if admin or a["visibility"] == "public":
+        flux = any(q.get("status") == "reopened" for q in a["questions"])
+        choice = (
+            '<label><input type="radio" name="at" value="current" checked> as it is now</label>'
+            '<label><input type="radio" name="at" value="before-reopen"> as it was before'
+            " the last reopen</label>"
+            if flux
+            else '<input type="hidden" name="at" value="current">'
+        )
+        title = "Make a private copy" if role == "owner" else "Try this one yourself"
+        out.append(
+            '<section id="copy" class="pa-card pa-copy-card">'
+            f'<form method="post" action="/a/{_e(aid)}/copy" class="pa-form pa-copy">'
+            f"<h3>{title}</h3><p class=pa-hint>A new private Alembic of your own with the"
+            " same goal, sources (no new fetch), notes and answered questions. Its links"
+            " are shown once: keep them. Then add a source or a comment and watch the"
+            " plan move.</p>"
+            f"{choice}"
+            f'<button class="pa-btn pa-primary">{title}</button></form></section>'
+        )
     out.append(
         '<noscript><p class="pa-notice">The live view needs JavaScript. The plan so far:</p>'
         f"<pre>{_e(agent.plan_text(aid, a['plan_version']))}</pre></noscript>"
