@@ -12,8 +12,13 @@ URL map
   GET  /a/<id>/events         SSE for one Alembic
   GET  /a/<id>/sources/<f>    a raw capture, as sandboxed text
   GET  /a/<id>/plan/v<N>.md   a plan version, as text
+  GET  /a/<id>/plan.md        eject: steps in dependency order, with checks
+  GET  /a/<id>/plan.json      eject: the plan graph
   POST /new                   create from the page (caps + honeypot)
-  POST /a/<id>/answer|source|detail|settings|restore|contributor-key|retry
+  POST /a/<id>/answer|settings|restore|contributor-key|retry|fold|read|node|
+       interview                                    (owner)
+  POST /a/<id>/source|detail|comment                (owner or contributor)
+  POST /a/<id>/copy           a new private copy (admin; or owner if public)
   POST /login, /logout, /admin/poll, /admin/restore   (the Sprite owner)
   POST /webhook/agentmail
 
@@ -251,6 +256,7 @@ def make_handler(app):
             u = urllib.parse.urlparse(self.path)
             path, qs = u.path, urllib.parse.parse_qs(u.query)
             if path == "/":
+                agent.adopt_new()
                 app.poll_soon()
                 strip = page.check_connectors(agent)
                 html = page.render_index(
@@ -305,6 +311,8 @@ def make_handler(app):
             )
 
         def _get_alembic(self, aid, is_json, rest, qs):
+            if valid_id(aid) and aid not in agent.alembics:
+                agent.adopt_new()  # the seed loader may have just added it
             if not valid_id(aid) or aid not in agent.alembics:
                 return self._not_found()
             if is_json and rest is not None:
@@ -322,7 +330,11 @@ def make_handler(app):
             if role is None:
                 return self._not_found()
             if is_json:
-                return self._json(agent.alembic_json(aid, role))
+                return self._json(
+                    agent.alembic_json(
+                        aid, role, admin=app.is_admin(self.headers)
+                    )
+                )
             if rest is None:
                 app.poll_soon()
                 reveal = None
@@ -330,7 +342,10 @@ def make_handler(app):
                 if role == "owner" and key:
                     reveal = agent.reveal_keys(aid, key)
                 return self._html(
-                    200, page.render_alembic(agent, aid, role, reveal)
+                    200,
+                    page.render_alembic(
+                        agent, aid, role, reveal, admin=app.is_admin(self.headers)
+                    ),
                 )
             if rest == "events":
                 return self._sse(aid)
@@ -349,6 +364,21 @@ def make_handler(app):
                             "Content-Security-Policy": "sandbox; default-src 'none'"
                         },
                     )
+            if rest in ("plan.md", "plan.json"):
+                fmt = rest.split(".")[1]
+                body = agent.eject(aid, fmt, (agent.page_url or "").rstrip("/"))
+                fname = f"{aid}-plan.{fmt}"
+                return self._send(
+                    200,
+                    body if fmt == "md" else json.dumps(body, indent=2),
+                    "text/markdown; charset=utf-8"
+                    if fmt == "md"
+                    else "application/json",
+                    {
+                        "Content-Disposition": f'attachment; filename="{fname}"',
+                        "Cache-Control": "no-store",
+                    },
+                )
             m = re.match(r"^plan/v(\d+)\.md$", rest)
             if m:
                 text = agent.plan_text(aid, int(m.group(1)))
@@ -437,6 +467,8 @@ def make_handler(app):
             if path in ("/login", "/logout") or path.startswith("/admin/"):
                 return self._admin(path, form)
             m = re.match(r"^/a/([^/]+)/([a-z-]+)$", path)
+            if m and valid_id(m.group(1)) and m.group(1) not in agent.alembics:
+                agent.adopt_new()
             if (
                 not m
                 or not valid_id(m.group(1))
@@ -490,8 +522,13 @@ def make_handler(app):
                 "restore",
                 "contributor-key",
                 "retry",
+                "fold",
+                "read",
+                "node",
+                "interview",
+                "copy",
             }
-            adders = {"source", "detail"}
+            adders = {"source", "detail", "comment"}
             if action in owner_only and role != "owner":
                 return self._send(
                     403, "only the owner can do that", "text/plain"
@@ -501,6 +538,15 @@ def make_handler(app):
                     403, "a contributor link is needed to add", "text/plain"
                 )
             by = form.get("by") or ("owner" if role == "owner" else "anonymous")
+            admin = app.is_admin(self.headers)
+            if action == "copy" and not (
+                admin or agent.alembics[aid]["visibility"] == "public"
+            ):
+                return self._send(
+                    403,
+                    "only the Sprite owner copies a private Alembic",
+                    "text/plain",
+                )
             try:
                 if action == "answer":
                     agent.answer(
@@ -510,9 +556,43 @@ def make_handler(app):
                         text=form.get("text"),
                     )
                 elif action == "source":
-                    agent.add_source(aid, form.get("url", ""), by)
+                    agent.add_source(aid, form.get("url", ""), by, role=role)
                 elif action == "detail":
-                    agent.add_detail(aid, form.get("text", ""), by)
+                    agent.add_detail(aid, form.get("text", ""), by, role=role)
+                elif action == "comment":
+                    agent.add_comment(
+                        aid, form.get("on", ""), form.get("text", ""), by, role=role
+                    )
+                elif action == "fold":
+                    agent.fold(aid)
+                elif action == "read":
+                    agent.mark_read(aid)
+                elif action == "interview":
+                    agent.start_interview(aid)
+                elif action == "node":
+                    agent.mark_node(
+                        aid, form.get("node", ""), form.get("done") == "1"
+                    )
+                elif action == "copy":
+                    if not admin:
+                        ok, _why = agent.page_create_ok(self._client_ip())
+                        if not ok:
+                            return self._html(
+                                429,
+                                page.render_message(
+                                    "Over today's limit",
+                                    "Today's share of new Alembics is used. Try again tomorrow (UTC).",
+                                ),
+                            )
+                    nid, okey, ckey = agent.copy_private(
+                        aid, form.get("at") or "current"
+                    )
+                    cookie = f"pa_{nid}={okey}; Path=/a; HttpOnly; SameSite=Lax; Max-Age=31536000{self._secure()}"
+                    return self._html(
+                        200,
+                        page.render_copy(agent, aid, nid, okey, ckey),
+                        {"Set-Cookie": cookie},
+                    )
                 elif action == "settings":
                     if form.get("visibility"):
                         agent.set_visibility(aid, form["visibility"])

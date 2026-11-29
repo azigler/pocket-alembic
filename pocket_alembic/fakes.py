@@ -56,6 +56,10 @@ class FakeWorld:
         self.sent = []  # sent by the agent
         self.fail = set()  # providers that answer 503
         self.questions = list(DEMO_QUESTIONS)
+        # Scripted model replies, used first-in first-out when set.
+        self.reread_replies = []
+        self.plan_replies = []
+        self.rereads_seen = 0
         self.calls = []
         self.prompts = []
         self._ids = count(1)
@@ -138,7 +142,7 @@ def fake_model_reply(world, prompt):
             "Build, then test end to end.",
         ]
         for a in answers:
-            steps.insert(-1, f"Apply the decision: {a.strip().rstrip(".")}.")
+            steps.insert(-1, f"Apply the decision: {a.strip().rstrip('.')}.")
         # Echo the extra sources and contributor notes, so tests can see
         # what fed this version.
         for n, url in re.findall(r"^\[S(\d+)\] (\S+)", prompt, re.M):
@@ -152,7 +156,50 @@ def fake_model_reply(world, prompt):
             "Open questions:",
             "- None yet." if answers else "- Budget, audience and deadline.",
         ]
-        return "\n".join(lines)
+        if world.plan_replies:
+            return world.plan_replies.pop(0)
+        # The graph: one node per step, in a chain, each with a check.
+        qids = re.findall(r"^(\S+): .+\nAnswer: ", prompt, re.M)
+        nodes = [
+            {
+                "id": f"step-{i}",
+                "label": s,
+                "check": f"Step {i} has a written result anyone can read.",
+                "sources": ["S1"] if i == 1 else [],
+                "answers": qids if i == len(steps) else [],
+                "group": "Know"
+                if i == 1
+                else ("Ship" if i == len(steps) else "Build"),
+                "done": False,
+            }
+            for i, s in enumerate(steps, 1)
+        ]
+        edges = [
+            {"source": f"step-{i}", "target": f"step-{i + 1}"}
+            for i in range(1, len(steps))
+        ]
+        return json.dumps(
+            {"text": "\n".join(lines), "nodes": nodes, "edges": edges}
+        )
+    if task == "reread":
+        world.rereads_seen += 1
+        if world.reread_replies:
+            r = world.reread_replies.pop(0)
+            return r if isinstance(r, str) else json.dumps(r)
+        block = prompt.split("NEW EVENTS (id: what):", 1)[-1]
+        cids = re.findall(r"^(c\d+): comment by", block, re.M)
+        return json.dumps(
+            {
+                "replies": [
+                    {
+                        "comment": c,
+                        "text": "Thanks, read it. Nothing changes yet.",
+                    }
+                    for c in cids
+                ],
+                "changes": [],
+            }
+        )
     return "ok"
 
 
@@ -303,7 +350,9 @@ class _Handler(BaseHTTPRequestHandler):
                 if x["thread_id"] == tid and not x.get("_no_thread")
             ]
             if not msgs:
-                return self._send(404, {"name": "NotFoundError", "message": sub})
+                return self._send(
+                    404, {"name": "NotFoundError", "message": sub}
+                )
             return self._send(200, {"thread_id": tid, "messages": msgs})
         mm = re.match(r"^/messages/(.+)$", sub)
         if mm and method == "GET":
@@ -313,7 +362,9 @@ class _Handler(BaseHTTPRequestHandler):
                 # id with "=" (common in Gmail ids), encoded or not.
                 return self._send(
                     403,
-                    {"error": "endpoint is not supported by the AgentMail connector"},
+                    {
+                        "error": "endpoint is not supported by the AgentMail connector"
+                    },
                 )
             for x in w.messages:
                 if x["message_id"] == mid:

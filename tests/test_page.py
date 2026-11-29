@@ -124,8 +124,9 @@ class Index(ServerCase):
         status, body, _ = self.get("/index.json")
         j = json.loads(body)
         self.assertEqual([n["id"] for n in j["nodes"]], [pub])
-        self.assertEqual(
-            set(j["nodes"][0]), {"id", "title", "sources", "answers", "public"}
+        # The studio contract keys, exactly; phase B only adds keys.
+        self.assertLessEqual(
+            {"id", "title", "sources", "answers", "public"}, set(j["nodes"][0])
         )
         self.assertEqual(set(j), {"rev", "nodes", "links"})
         self.assertNotIn(priv, body)
@@ -214,26 +215,17 @@ class KeyRoutes(ServerCase):
         _, body, _ = self.get(f"/a/{aid}.json", self.login())
         self.assertEqual(json.loads(body)["role"], "owner")
 
-    def test_json_has_exactly_the_contract_keys_and_no_key(self):
+    def test_json_keeps_every_contract_key_and_no_key(self):
         aid, ok, ck = self.create(visibility="public")
         cookie = self.key_cookie(aid, ok)
         _, body, _ = self.get(f"/a/{aid}.json", cookie)
         j = json.loads(body)
-        self.assertEqual(set(j), JSON_KEYS)
-        self.assertEqual(set(j["goal"]), {"text", "created_at"})
-        self.assertEqual(
-            set(j["interview"]), {"current", "answered", "max", "done"}
-        )
-        self.assertEqual(
-            set(j["interview"]["current"]),
-            {"qid", "text", "options", "pick", "why", "status", "history"},
-        )
-        self.assertEqual(
-            set(j["plan"]), {"version", "text", "changed_since_prev", "graph"}
-        )
-        self.assertEqual(
-            set(j["sources"][0]),
-            {
+        self.assertLessEqual(JSON_KEYS, set(j))
+        self.assertLessEqual({"text", "created_at"}, set(j["goal"]))
+        self.assertLessEqual({"current", "answered", "max", "done"}, set(j["interview"]))
+        self.assertLessEqual({"qid", "text", "options", "pick", "why", "status", "history"}, set(j["interview"]["current"]))
+        self.assertLessEqual({"version", "text", "changed_since_prev", "graph"}, set(j["plan"]))
+        self.assertLessEqual({
                 "n",
                 "url",
                 "title",
@@ -243,12 +235,9 @@ class KeyRoutes(ServerCase):
                 "raw",
                 "by",
                 "comments",
-            },
-        )
-        self.assertEqual(
-            set(j["versions"][0]), {"name", "n", "checkpoint", "at", "current"}
-        )
-        self.assertEqual(set(j["counts"]), {"sources", "answers"})
+            }, set(j["sources"][0]))
+        self.assertLessEqual({"name", "n", "checkpoint", "at", "current"}, set(j["versions"][0]))
+        self.assertLessEqual({"sources", "answers"}, set(j["counts"]))
         self.assertNotIn(ok, body)
         self.assertNotIn(ck, body)
 

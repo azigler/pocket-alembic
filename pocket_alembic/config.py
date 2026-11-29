@@ -98,6 +98,14 @@ class Config:
     # Open Server-Sent Event streams at once (each holds one thread).
     max_streams: int = 40
 
+    # The feedback loop. A new source, comment, note or answer queues ONE
+    # re-read (a model call) per Alembic; events that arrive within the
+    # debounce window share it. Daily caps bound the spend.
+    reread_debounce: int = 5
+    rereads_per_day: int = 150
+    rereads_per_alembic_day: int = 20
+    max_comments: int = 200
+
     # Kill switch: ALEMBIC_INTAKE=off stops reading mail at once (no new
     # Alembics by mail, no replies). Anything else means on.
     intake_on: bool = True
@@ -137,5 +145,11 @@ class Config:
             max_sources=_int(e.get("ALEMBIC_MAX_SOURCES"), 12),
             max_details=_int(e.get("ALEMBIC_MAX_DETAILS"), 50),
             max_streams=_int(e.get("ALEMBIC_MAX_STREAMS"), 40),
+            reread_debounce=_int(e.get("ALEMBIC_REREAD_DEBOUNCE"), 5),
+            rereads_per_day=_int(e.get("ALEMBIC_REREADS_PER_DAY"), 150),
+            rereads_per_alembic_day=_int(
+                e.get("ALEMBIC_REREADS_PER_ALEMBIC_DAY"), 20
+            ),
+            max_comments=_int(e.get("ALEMBIC_MAX_COMMENTS"), 200),
             intake_on=e.get("ALEMBIC_INTAKE", "on").strip().lower() != "off",
         )

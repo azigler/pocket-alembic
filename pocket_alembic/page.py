@@ -26,7 +26,7 @@ STATIC_DIR = os.path.join(
 )
 CHECK_TIMEOUT = 8
 KIT_CSS = ("pa.css",)
-KIT_JS = ("pa-sketch.js", "pa-graph.js")
+KIT_JS = ("pa-sketch.js", "pa-graph.js", "pa-plan.js")
 
 
 def _e(s):
@@ -141,6 +141,15 @@ def render_index(agent, strip, admin, actions_enabled, notice=""):
     cfg = agent.cfg
     out = [_head("Pocket Alembic", "index"), _masthead()]
     out.append(
+        '<section id="hero" class="pa-hero"><h1 class="pa-hero-title">'
+        '<span class="pa-hero-line">Feed it a mess.</span> '
+        '<span class="pa-hero-line pa-hero-accent">Get a plan.</span></h1>'
+        '<ol class="pa-steps"><li class="pa-step">sources, notes, ideas</li>'
+        '<li class="pa-step">an interview</li><li class="pa-step">comments, back and forth</li>'
+        '<li class="pa-step">transmute: the plan</li><li class="pa-step">a map you can walk</li>'
+        '<li class="pa-step">eject, with a check on every step</li></ol></section>'
+    )
+    out.append(
         '<section id="about" class="pa-card pa-about"><p>A Sprite is a small computer'
         " that belongs to one person. This one runs its owner's Alembic: an agent"
         " that takes a messy pile of links and ideas, interviews you one question at"
@@ -196,6 +205,8 @@ def render_index(agent, strip, admin, actions_enabled, notice=""):
     # public list (pa.js swaps in the graph when the kit is present)
     out.append(
         '<section id="public" class="pa-card"><h2>Public Alembics on this Sprite</h2>'
+        '<p class="pa-hint">Node size: sources plus answers. A line joins two Alembics'
+        " that captured the same source (solid) or the same site (dashed).</p>"
         '<div id="pa-graph" class="pa-graph" aria-hidden="true"></div><ul id="pa-public" class="pa-public">'
     )
     pubs = agent.public_alembics()
@@ -294,7 +305,7 @@ def _sprite_restore(agent):
 # --- one Alembic -----------------------------------------------------------------
 
 
-def render_alembic(agent, aid, role, reveal=None):
+def render_alembic(agent, aid, role, reveal=None, admin=False):
     a = agent.alembics[aid]
     out = [
         _head(
@@ -329,6 +340,15 @@ def render_alembic(agent, aid, role, reveal=None):
             "<p><small>The links are not stored on this Sprite, only a keyed digest of"
             " them. This browser remembers the owner link in a cookie.</small></p></section>"
         )
+    if role == "owner":
+        out.append(
+            '<section id="bell" class="pa-card pa-bell" aria-live="polite">'
+            '<h2>Notifications <span id="pa-bell-count" class="pa-count">0</span></h2>'
+            '<p id="pa-bell-summary" class="pa-meta">Nothing new.</p>'
+            '<ul id="pa-bell-list" class="pa-bell-list"></ul>'
+            f'<form method="post" action="/a/{_e(aid)}/read" class="pa-form pa-live-form inline">'
+            '<button class="pa-btn pa-small" id="pa-bell-read">Mark all read</button></form></section>'
+        )
     can_add = role in ("owner", "contributor")
     out.append(
         '<section id="sources" class="pa-card"><h2>Sources and notes</h2>'
@@ -350,14 +370,29 @@ def render_alembic(agent, aid, role, reveal=None):
     out.append("</section>")
     out.append(
         '<section id="interview" class="pa-card"><h2>Interview</h2>'
-        '<div id="pa-current" class="pa-current"></div><ol id="pa-answered" class="pa-answered"></ol></section>'
-        '<section id="comments" class="pa-card"><h2>Comments</h2><div id="pa-comments"></div></section>'
+        '<div id="pa-current" class="pa-current"></div><ul id="pa-queued" class="pa-queued"></ul>'
+        '<ol id="pa-answered" class="pa-answered"></ol></section>'
+        '<section id="changes" class="pa-card pa-changes"><h2>What changed, and why</h2>'
+        '<p class="pa-hint">New sources, comments and answers send the agent back over its'
+        " questions. When one no longer holds, it reopens it and says why.</p>"
+        '<ol id="pa-changes" class="pa-change-feed"></ol></section>'
+        '<section id="comments" class="pa-card"><h2>Comments</h2>'
+        '<p class="pa-hint">Comment on a source, a question or a step of the map. The'
+        " agent reads each one and replies here.</p><div id=\"pa-comments\"></div></section>"
         '<section id="transmute" class="pa-card"><h2>Transmute: the plan</h2>'
-        '<p id="pa-plan-meta" class="pa-meta"></p><pre id="pa-plan" class="pa-plan"></pre>'
+        '<p id="pa-plan-meta" class="pa-meta"></p><p id="pa-loop" class="pa-loop"></p>'
+        '<pre id="pa-plan" class="pa-plan"></pre>'
         '<details id="pa-diff-box"><summary>What changed since the last version</summary>'
         '<pre id="pa-diff" class="diff"></pre></details></section>'
-        '<section id="map" class="pa-card"><h2>Map</h2><div id="pa-map" class="pa-map"></div></section>'
-        '<section id="eject" class="pa-card"><h2>Eject</h2><p id="pa-eject"></p></section>'
+        '<section id="map" class="pa-card"><h2>Map</h2>'
+        '<p class="pa-hint">Each step says how we know it is done. Click a step to see its'
+        " check, its sources and the answers behind it, then walk to what comes before"
+        " or after.</p>"
+        '<div id="pa-map" class="pa-map"></div>'
+        '<div id="pa-node" class="pa-node-panel" aria-live="polite"></div></section>'
+        '<section id="eject" class="pa-card"><h2>Eject</h2>'
+        '<p class="pa-hint">Take the plan with you: the steps in order, each with its check'
+        " and its source links.</p><p id=\"pa-eject\"></p></section>"
         '<section id="versions" class="pa-card"><h2>Versions</h2>'
         "<p class=pa-hint>Each version has a Sprite checkpoint and its own snapshot."
         " Restore here rewinds this Alembic only.</p>"
@@ -376,8 +411,31 @@ def render_alembic(agent, aid, role, reveal=None):
             ' data-confirm="Make a new contributor link? The old one stops working.">'
             '<button class="pa-btn">New contributor link</button></form> '
             f'<form method="post" action="/a/{_e(aid)}/retry" class="pa-form pa-live-form inline">'
-            '<button class="pa-btn">Retry a stuck step</button></form></section>'
+            '<button class="pa-btn">Retry a stuck step</button></form>'
         )
+        if not a["questions"] and not a["pending"]:
+            out.append(
+                f' <form method="post" action="/a/{_e(aid)}/interview" class="pa-form pa-live-form inline">'
+                '<button class="pa-btn pa-primary">Start the interview</button></form>'
+            )
+        if admin or a["visibility"] == "public":
+            flux = any(q.get("status") == "reopened" for q in a["questions"])
+            choice = (
+                '<label><input type="radio" name="at" value="current" checked> as it is now</label>'
+                '<label><input type="radio" name="at" value="before-reopen"> as it was before'
+                " the last reopen</label>"
+                if flux
+                else '<input type="hidden" name="at" value="current">'
+            )
+            out.append(
+                f'<form method="post" action="/a/{_e(aid)}/copy" class="pa-form pa-copy">'
+                "<h3>Make a private copy</h3><p class=pa-hint>A new private Alembic with the"
+                " same goal, sources (no new fetch), notes and answered questions, and new"
+                " links shown once.</p>"
+                f"{choice}"
+                '<button class="pa-btn">Make a private copy</button></form>'
+            )
+        out.append("</section>")
     out.append(
         '<noscript><p class="pa-notice">The live view needs JavaScript. The plan so far:</p>'
         f"<pre>{_e(agent.plan_text(aid, a['plan_version']))}</pre></noscript>"
@@ -394,6 +452,23 @@ def render_new_key(agent, aid, ck):
         f'<p><code class="pa-key">{_e(agent.link(aid, ck))}</code></p>'
         "<p>The old contributor link no longer works.</p>"
         f'<p><a href="/a/{_e(aid)}">Back to the Alembic</a></p></section>'
+        + FOOT
+        + "</body></html>"
+    )
+
+
+def render_copy(agent, src, nid, ok, ck):
+    return (
+        _head("Your private copy - Pocket Alembic", "key")
+        + _masthead()
+        + '<section id="keys" class="pa-card pa-keys"><h2>Your private copy is ready.'
+        " Save these links: they are shown once.</h2>"
+        f"<p>Copied from <code>{_e(src)}</code> into <code>{_e(nid)}</code>.</p>"
+        "<p>Owner link: answer, comment, fold and lock. Keep it to yourself.</p>"
+        f'<p><code class="pa-key">{_e(agent.link(nid, ok))}</code></p>'
+        "<p>Contributor link: share it with a friend. Holders add sources, notes and comments.</p>"
+        f'<p><code class="pa-key">{_e(agent.link(nid, ck))}</code></p>'
+        f'<p><a class="pa-btn pa-primary" href="/a/{_e(nid)}">Open the copy</a></p></section>'
         + FOOT
         + "</body></html>"
     )

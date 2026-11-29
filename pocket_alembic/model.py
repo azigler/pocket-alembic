@@ -79,13 +79,13 @@ class Model:
             note = f"${d['limit_remaining']:.2f} left of ${d.get('limit') or 0:.2f}"
         return status, note
 
-    def complete(self, prompt):
+    def complete(self, prompt, max_tokens=None):
         _, data = self.c.request(
             "POST",
             "/chat/completions",
             body={
                 "model": self.model_id,
-                "max_tokens": self.max_tokens,
+                "max_tokens": max_tokens or self.max_tokens,
                 "messages": [{"role": "user", "content": prompt}],
             },
             timeout=110,

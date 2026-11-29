@@ -36,7 +36,17 @@ from .capture import capture_one, slugify
 from .checkpoint import CheckpointError
 from .gateway import GatewayError
 from .ids import new_id, valid_id
+from .loop import before_reopen, validate_reread
 from .model import first_json_object, load_prompt
+from .plangraph import (
+    eject_json,
+    eject_md,
+    registered_domain,
+    topo_order,
+    traverse,
+    url_key,
+    validate_graph,
+)
 
 MAX_ATTEMPTS = 3
 SOURCE_CHARS = 4000
@@ -44,6 +54,18 @@ TEXT_MAX = 2000
 NAME_MAX = 40
 STEPS = ("capture", "plan", "checkpoint", "ask")
 STUCK_RETRY_SECONDS = 300
+PLAN_TOKENS = 2400
+COMMENT_MAX = 1000
+COMMENT_TARGETS = ("source", "question", "node")
+NOTE_KINDS = {
+    "comment": ("comment", "comments"),
+    "source": ("source", "sources"),
+    "note": ("note", "notes"),
+    "answer": ("answer", "answers"),
+    "reply": ("agent reply", "agent replies"),
+    "change": ("question change", "question changes"),
+}
+AGENT_NAME = "Alembic"
 
 
 def utc_now():
@@ -90,7 +112,28 @@ def new_alembic(aid, title, text, links, visibility, via):
         "questions": [],
         "done": False,
         "plan_version": -1,
-        "plan_graph": {"nodes": [], "edges": []},  # phase B fills it
+        "plan_graph": {"nodes": [], "edges": []},
+        "plan_repairs": [],
+        "plan_label": None,
+        "next_label": None,
+        # The owner's done marks, kept across plan versions: {node id: bool}.
+        "done_marks": {},
+        # Comments on a source, a question or a plan node:
+        # {"id", "on": {"kind", "ref"}, "by", "text", "at", "agent",
+        #  "reply_to"}. The agent's replies are comments by "Alembic".
+        "comments": [],
+        "next_comment": 1,
+        # The feedback loop's inbox: every new source, comment, note and
+        # answer. "reread" = the loop has read it; "folded" = the plan
+        # version it went into (None until a plan step folds it).
+        "inbox": [],
+        "last_event_at": 0,
+        # The owner's notifications: {"kind", "text", "at", "read"}.
+        "notifications": [],
+        "max_questions": None,  # None = the Sprite's ALEMBIC_MAX_QUESTIONS
+        "direction": "",
+        "seed_id": None,
+        "copied_from": None,
         "versions": [],
         "pending": [],
         "attempts": 0,
@@ -262,14 +305,59 @@ class Agent:
                 pass
             self.g = g
             self.alembics = {}
-            if os.path.isdir(self.alembics_dir):
-                for aid in sorted(os.listdir(self.alembics_dir)):
-                    p = os.path.join(self.alembics_dir, aid, "state.json")
-                    if valid_id(aid) and os.path.isfile(p):
-                        with open(p) as f:
-                            base = new_alembic(aid, "", "", [], "private", "")
-                            base.update(json.load(f))
-                            self.alembics[aid] = base
+            self.adopt_new(notify=False)
+
+    def _read_alembic(self, aid):
+        p = os.path.join(self.alembics_dir, aid, "state.json")
+        with open(p) as f:
+            base = new_alembic(aid, "", "", [], "private", "")
+            base.update(json.load(f))
+        # Phase A kept source comments on the source itself: move them.
+        for s in base["sources"]:
+            for c in s.pop("comments", None) or []:
+                base["comments"].append(
+                    {
+                        "id": f"c{base['next_comment']}",
+                        "on": {"kind": "source", "ref": str(s["n"])},
+                        "by": c.get("by", "anonymous"),
+                        "text": c.get("text", ""),
+                        "at": c.get("at", ""),
+                        "agent": c.get("by") == AGENT_NAME,
+                        "reply_to": None,
+                    }
+                )
+                base["next_comment"] += 1
+        return base
+
+    def adopt_new(self, notify=True):
+        """Load Alembic folders that appeared on disk since the start (the
+        seed loader writes whole folders and renames them in). Returns the
+        new ids. Folders already loaded are never re-read: memory wins."""
+        new = []
+        with self.lock:
+            if not os.path.isdir(self.alembics_dir):
+                return new
+            for aid in sorted(os.listdir(self.alembics_dir)):
+                if aid in self.alembics or not valid_id(aid):
+                    continue
+                if not os.path.isfile(
+                    os.path.join(self.alembics_dir, aid, "state.json")
+                ):
+                    continue
+                try:
+                    a = self._read_alembic(aid)
+                except (OSError, ValueError):
+                    continue
+                self.alembics[aid] = a
+                new.append(aid)
+                if notify:
+                    self.bus.notify(
+                        aid,
+                        a["rev"],
+                        ["stage"],
+                        index=a["visibility"] == "public",
+                    )
+        return new
 
     def reload(self):
         """Re-read everything from disk (after a whole-Sprite restore)."""
@@ -314,7 +402,11 @@ class Agent:
         """Activity for the index: a private Alembic's id is never shown."""
         out = []
         with self.lock:
-            private = [i for i, a in self.alembics.items() if a["visibility"] != "public"]
+            private = [
+                i
+                for i, a in self.alembics.items()
+                if a["visibility"] != "public"
+            ]
             for ev in reversed(self.g["events"][-limit:]):
                 aid = ev.get("aid")
                 a = self.alembics.get(aid) if aid else None
@@ -451,6 +543,73 @@ class Agent:
             self.kick(aid)
         return aid, ok, ck
 
+    def copy_private(self, aid, at="current"):
+        """Make a NEW private Alembic from this one: the same goal, sources
+        (the captured raw files are copied, never fetched again), notes and
+        answered questions; no comments. at="before-reopen" rolls each
+        reopened question back to its answer before the reopen. It gets
+        new keys, returned once. The plan is carried over when there is
+        one; else one plan step drafts it. Returns (id, owner key,
+        contributor key)."""
+        if at not in ("current", "before-reopen"):
+            raise ValueError("at is current or before-reopen")
+        with self.lock:
+            src = self._get(aid)
+            taken = set(self.alembics)
+            if os.path.isdir(self.alembics_dir):
+                taken |= set(os.listdir(self.alembics_dir))
+            nid = new_id(taken)
+            a = new_alembic(
+                nid,
+                src["title"],
+                src["goal"]["text"],
+                list(src["goal"].get("links", [])),
+                "private",
+                "copy",
+            )
+            ok, ck = keys.new_key(), keys.new_key()
+            a["owner_digest"] = self._digest(nid, "owner", ok)
+            a["contributor_digest"] = self._digest(nid, "contributor", ck)
+            a["direction"] = src.get("direction", "")
+            a["copied_from"] = aid
+            a["sources"] = json.loads(json.dumps(src["sources"]))
+            a["details"] = json.loads(json.dumps(src["details"]))
+            sdir = self.sources_dir(aid)
+            if os.path.isdir(sdir):
+                shutil.copytree(sdir, self.sources_dir(nid))
+            qs = []
+            for q in src["questions"]:
+                q2 = before_reopen(q) if at == "before-reopen" else q
+                if q2.get("status") == "answered":
+                    qs.append(json.loads(json.dumps(q2)))
+            a["questions"] = qs
+            a["max_questions"] = (
+                max(
+                    self._max_questions(src) if src.get("max_questions") else 0,
+                    len(qs),
+                )
+                or None
+            )
+            text = self.plan_text(aid, src["plan_version"])
+            if text and src["plan_graph"]["nodes"]:
+                os.makedirs(self.plans_dir(nid), exist_ok=True)
+                with open(os.path.join(self.plans_dir(nid), "v0.md"), "w") as f:
+                    f.write(text)
+                a["plan_version"] = 0
+                a["plan_graph"] = json.loads(json.dumps(src["plan_graph"]))
+                a["done_marks"] = dict(src.get("done_marks", {}))
+                a["plan_label"] = "copy"
+                a["pending"] = ["checkpoint", "ask"]
+            else:
+                a["next_label"] = "copy"
+                a["pending"] = ["plan", "checkpoint", "ask"]
+            a["stage"] = self._natural_stage(a)
+            self.alembics[nid] = a
+            self.log(f"a private copy of an Alembic ({at})", nid)
+            self.touch(a, ["source", "stage"])
+        self.kick(nid)
+        return nid, ok, ck
+
     @staticmethod
     def _source_entry(n, url, by):
         return {
@@ -463,7 +622,6 @@ class Agent:
             "html": None,
             "md": None,
             "by": by,
-            "comments": [],  # phase B: [{"by", "text", "at"}]
         }
 
     # --- caps (shared by mail and the page) -----------------------------
@@ -669,6 +827,11 @@ class Agent:
                 letter, ans = parse_answer(
                     clean_text(text), q["options"], q["pick"]
                 )
+            others = [
+                x
+                for x in a["questions"]
+                if x is not q and x.get("status") == "answered"
+            ]
             q.update(
                 {
                     "answer": ans,
@@ -678,43 +841,249 @@ class Agent:
                     "status": "answered",
                 }
             )
-            a["pending"] += ["plan", "checkpoint", "ask"]
+            # The feedback loop re-reads the other answers in this one's
+            # light (only when there are others to re-read).
+            self._event(
+                a,
+                "answer",
+                f"ans-{q['qid']}-{a['rev']}",
+                f"{q['qid']} answered: {ans}",
+                by="owner",
+                role="owner",
+                reread=bool(others),
+            )
+            a["next_label"] = q["qid"]
+            for step in ("plan", "checkpoint", "ask"):
+                if step not in a["pending"]:
+                    a["pending"].append(step)
+            self._set_stage(a, self._natural_stage(a))
             self.log(
                 f"answer to {q['qid']}: "
                 + (f"option {letter}" if letter else "free text"),
                 aid,
             )
-            self.touch(a, ["answer"])
+            self.touch(a, ["answer", "stage"])
         self.kick(aid)
 
-    def add_source(self, aid, url, by):
+    def add_source(self, aid, url, by, role=None):
         url = check_url(url)
         with self.lock:
             a = self._get(aid)
             self._writable(a)
             if len(a["sources"]) >= self.cfg.max_sources:
                 raise ValueError("this Alembic has its full set of sources")
-            if any(s["url"] == url for s in a["sources"]):
+            if any(url_key(s["url"]) == url_key(url) for s in a["sources"]):
                 raise ValueError("that source is already here")
-            a["sources"].append(
-                self._source_entry(len(a["sources"]) + 1, url, clean_name(by))
+            n = len(a["sources"]) + 1
+            name = clean_name(by)
+            a["sources"].append(self._source_entry(n, url, name))
+            self._event(
+                a,
+                "source",
+                f"src-{n}",
+                f"new source S{n} {url}",
+                url,
+                name,
+                role,
             )
             self.log("a source was added; it feeds the next plan version", aid)
-            self.touch(a, ["source"])
+            self.touch(a, ["source", "notify"])
         self.kick(aid)
 
-    def add_detail(self, aid, text, by):
+    def add_detail(self, aid, text, by, role=None):
         text = clean_text(text)
         with self.lock:
             a = self._get(aid)
             self._writable(a)
             if len(a["details"]) >= self.cfg.max_details:
                 raise ValueError("this Alembic has its full set of notes")
-            a["details"].append(
-                {"by": clean_name(by), "text": text, "at": utc_now()}
+            name = clean_name(by)
+            a["details"].append({"by": name, "text": text, "at": utc_now()})
+            self._event(
+                a,
+                "note",
+                f"note-{len(a['details'])}",
+                f"note from {name}: {text}",
+                by=name,
+                role=role,
             )
             self.log("a note was added; it feeds the next plan version", aid)
-            self.touch(a, ["detail"])
+            self.touch(a, ["detail", "notify"])
+        self.kick(aid)
+
+    # --- comments, notifications, the feedback loop ------------------------
+    def _event(
+        self, a, kind, eid, text, url=None, by="", role=None, reread=True
+    ):
+        """Record one new thing for the loop (and the owner's bell)."""
+        a["inbox"].append(
+            {
+                "id": eid,
+                "kind": kind,
+                "text": text[:600],
+                "url": url,
+                "by": by,
+                "at": utc_now(),
+                "reread": not reread,
+                "folded": None,
+            }
+        )
+        del a["inbox"][:-100]
+        a["last_event_at"] = time.time()
+        if role != "owner":
+            self._notify(a, kind, f"{by or 'someone'}: {text}"[:200])
+        if reread and a["stage"] != "locked" and "reread" not in a["pending"]:
+            a["pending"].append("reread")
+
+    def _notify(self, a, kind, text):
+        a["notifications"].append(
+            {"kind": kind, "text": text, "at": utc_now(), "read": False}
+        )
+        del a["notifications"][:-60]
+
+    def notifications(self, aid):
+        """{"unread", "summary", "items"} for the owner."""
+        with self.lock:
+            a = self._get(aid)
+            unread = [x for x in a["notifications"] if not x["read"]]
+            counts = {}
+            for x in unread:
+                counts[x["kind"]] = counts.get(x["kind"], 0) + 1
+            parts = []
+            order = list(NOTE_KINDS)
+            for kind, n in sorted(
+                counts.items(),
+                key=lambda kv: order.index(kv[0]) if kv[0] in order else 99,
+            ):
+                one, many = NOTE_KINDS.get(kind, (kind, kind + "s"))
+                parts.append(f"{n} {one if n == 1 else many}")
+            return {
+                "unread": len(unread),
+                "summary": (
+                    f"{len(unread)} new: " + ", ".join(parts) if unread else ""
+                ),
+                "items": [dict(x) for x in reversed(a["notifications"][-20:])],
+            }
+
+    def mark_read(self, aid):
+        with self.lock:
+            a = self._get(aid)
+            if any(not x["read"] for x in a["notifications"]):
+                for x in a["notifications"]:
+                    x["read"] = True
+                self.touch(a, ["notify"])
+
+    def _comment_target(self, a, on):
+        kind, _, ref = str(on or "").partition(":")
+        ref = ref.strip()
+        if kind not in COMMENT_TARGETS or not ref:
+            raise ValueError(
+                "comment on source:<n>, question:<id> or node:<id>"
+            )
+        if kind == "source":
+            s = next((s for s in a["sources"] if str(s["n"]) == ref), None)
+            if not s:
+                raise ValueError("no such source")
+            return {"kind": kind, "ref": ref}, s["url"], f"S{ref}"
+        if kind == "question":
+            if not any(q["qid"] == ref for q in a["questions"]):
+                raise ValueError("no such question")
+            return {"kind": kind, "ref": ref}, None, ref
+        if not any(n["id"] == ref for n in a["plan_graph"]["nodes"]):
+            raise ValueError("no such plan step")
+        return {"kind": kind, "ref": ref}, None, f"step {ref}"
+
+    def _source_url_of(self, a, on):
+        if on.get("kind") == "source":
+            for s in a["sources"]:
+                if str(s["n"]) == on.get("ref"):
+                    return s["url"]
+        return None
+
+    def add_comment(self, aid, on, text, by, role=None):
+        text = clean_text(text)[:COMMENT_MAX]
+        name = clean_name(by)
+        if name.lower() == AGENT_NAME.lower():
+            name = "guest"  # only the agent signs as the Alembic
+        with self.lock:
+            a = self._get(aid)
+            self._writable(a)
+            if len(a["comments"]) >= self.cfg.max_comments:
+                raise ValueError("this Alembic has its full set of comments")
+            target, url, label = self._comment_target(a, on)
+            c = self._add_comment(a, target, name, text)
+            self._event(
+                a,
+                "comment",
+                c["id"],
+                f"comment by {name} on {label}: {text}",
+                url,
+                name,
+                role,
+            )
+            self.log(f"a comment on {label}; the agent reads it", aid)
+            self.touch(a, ["comment", "notify"])
+        self.kick(aid)
+        return c["id"]
+
+    def _add_comment(self, a, target, by, text, agent=False, reply_to=None):
+        c = {
+            "id": f"c{a['next_comment']}",
+            "on": dict(target),
+            "by": by,
+            "text": text,
+            "at": utc_now(),
+            "agent": agent,
+            "reply_to": reply_to,
+        }
+        a["next_comment"] += 1
+        a["comments"].append(c)
+        return c
+
+    def fold(self, aid):
+        """Owner: fold new contributions into the next plan version now."""
+        with self.lock:
+            a = self._get(aid)
+            self._writable(a)
+            if not any(e["folded"] is None for e in a["inbox"]):
+                raise ValueError("nothing new to fold")
+            a["next_label"] = "fold"
+            for step in ("plan", "checkpoint"):
+                if step not in a["pending"]:
+                    a["pending"].append(step)
+            self.log("the owner folded new contributions into the plan", aid)
+            self.touch(a, ["plan"])
+        self.kick(aid)
+
+    def start_interview(self, aid):
+        """Owner: start the interview on an Alembic that only has sources."""
+        with self.lock:
+            a = self._get(aid)
+            self._writable(a)
+            if a["pending"] or a["questions"]:
+                raise ValueError("the interview has already started")
+            a["pending"] = ["plan", "checkpoint", "ask"]
+            self.log("the owner started the interview", aid)
+            self.touch(a, ["stage"])
+        self.kick(aid)
+
+    def mark_node(self, aid, nid, done):
+        with self.lock:
+            a = self._get(aid)
+            self._writable(a)
+            node = next(
+                (n for n in a["plan_graph"]["nodes"] if n["id"] == nid), None
+            )
+            if not node:
+                raise ValueError("no such plan step")
+            if done and node.get("check_missing"):
+                raise ValueError(
+                    "this step has no check yet, so it cannot be done"
+                )
+            node["done"] = bool(done)
+            a["done_marks"][nid] = bool(done)
+            self.log(f"step {nid} marked {'done' if done else 'not done'}", aid)
+            self.touch(a, ["plan"])
 
     def set_visibility(self, aid, visibility):
         if visibility not in ("public", "private"):
@@ -726,7 +1095,12 @@ class Agent:
                 self.log(f"visibility set to {visibility}", aid)
                 self.touch(a, ["visibility"])
 
+    def _max_questions(self, a):
+        return a.get("max_questions") or self.cfg.max_questions
+
     def _natural_stage(self, a):
+        if any(q.get("status") == "reopened" for q in a["questions"]):
+            return "flux"
         if a["done"]:
             return "map"
         if a["questions"]:
@@ -743,6 +1117,8 @@ class Agent:
             new = "locked" if locked else self._natural_stage(a)
             if a["stage"] != new:
                 a["stage"] = new
+                if locked:  # a locked plan is final: no loop runs on it
+                    a["pending"] = [p for p in a["pending"] if p != "reread"]
                 self.log("locked" if locked else "unlocked", aid)
                 self.touch(a, ["stage"])
 
@@ -891,6 +1267,18 @@ class Agent:
                     if not a or not a["pending"] or a["stuck"]:
                         return
                     step = a["pending"][0]
+                    wait = (
+                        a.get("last_event_at", 0)
+                        + self.cfg.reread_debounce
+                        - time.time()
+                    )
+                if step == "reread" and wait > 0 and self.background:
+                    # Debounce: events that land in the window share one
+                    # model call. Come back when the window closes.
+                    t = threading.Timer(wait + 0.1, self.kick, args=(aid,))
+                    t.daemon = True
+                    t.start()
+                    return
                 try:
                     getattr(self, "_step_" + step)(aid)
                 except (
@@ -991,6 +1379,103 @@ class Agent:
         with self.lock:
             self.log("captured sources raw", aid)
 
+    def _comments_for_prompt(self, a, limit=30):
+        lines = []
+        for c in a["comments"][-limit:]:
+            on = c["on"]
+            where = (
+                f"S{on['ref']}"
+                if on["kind"] == "source"
+                else (
+                    on["ref"]
+                    if on["kind"] == "question"
+                    else f"step {on['ref']}"
+                )
+            )
+            lines.append(f"- {c['id']} {c['by']} on {where}: {c['text']}")
+        return "\n".join(lines) or "(none)"
+
+    @staticmethod
+    def _reopened_for_prompt(a):
+        lines = []
+        for q in a["questions"]:
+            if not q.get("history"):
+                continue
+            h = q["history"][-1]
+            lines.append(
+                f"{q['qid']} ({q['status'].upper()}): {q['text']}\n"
+                f"  before: {h.get('text_before')} / answer {h.get('answer_before')}\n"
+                f"  why it changed: {h.get('why_changed')}"
+            )
+        return "\n".join(lines) or "(none)"
+
+    @staticmethod
+    def _questions_for_prompt(a):
+        lines = []
+        for q in a["questions"]:
+            opts = " ".join(
+                f"{k}: {v}." for k, v in sorted(q["options"].items())
+            )
+            ans = q.get("answer")
+            lines.append(
+                f"{q['qid']} [{q.get('status')}] {q['text']} {opts}"
+                + (f"\n  answer: {ans}" if ans else "")
+            )
+        return "\n".join(lines) or "(no questions yet)"
+
+    def _source_list_for_prompt(self, a, chars=600):
+        out = []
+        for s in a["sources"]:
+            body = ""
+            if s.get("md"):
+                try:
+                    with open(
+                        os.path.join(self.sources_dir(a["id"]), s["md"])
+                    ) as f:
+                        body = re.sub(r"\s+", " ", f.read(chars))
+                except FileNotFoundError:
+                    pass
+            out.append(f"[S{s['n']}] {s['url']} {s.get('title', '')}\n  {body}")
+        return "\n".join(out) or "(no sources)"
+
+    def _plan_from_reply(self, a, reply, last_try):
+        """(text, graph, repairs) from the model's plan reply. A reply with
+        no usable JSON fails the step, except on the last try, where the
+        reply is kept as text with no map (said in the repairs)."""
+        try:
+            obj = first_json_object(reply)
+        except ValueError:
+            if not last_try or not reply.strip():
+                raise
+            return (
+                reply.strip(),
+                {"nodes": [], "edges": []},
+                ["the model sent no usable map: text only"],
+            )
+        repairs = []
+        try:
+            graph, repairs = validate_graph(
+                obj,
+                [s["url"] for s in a["sources"]],
+                [q["qid"] for q in a["questions"]],
+            )
+        except ValueError as e:
+            if not last_try:
+                raise
+            graph, repairs = {"nodes": [], "edges": []}, [f"map refused: {e}"]
+        text = str(obj.get("text") or "").strip()
+        if not text:
+            nodes = {n["id"]: n for n in graph["nodes"]}
+            text = "Steps:\n" + "\n".join(
+                f"{i}. {nodes[nid]['label']} (done when: {nodes[nid]['check']})"
+                for i, nid in enumerate(topo_order(graph), 1)
+            )
+        for node in graph["nodes"]:  # the owner's done marks carry over
+            mark = a["done_marks"].get(node["id"])
+            if mark is not None and not node.get("check_missing"):
+                node["done"] = mark
+        return text, graph, repairs
+
     def _step_plan(self, aid):
         with self.lock:
             a = self._get(aid)
@@ -1000,21 +1485,260 @@ class Agent:
                 goal=self._goal_text(a),
                 sources=self._sources_for_prompt(a),
                 details=self._details_for_prompt(a),
+                comments=self._comments_for_prompt(a),
                 answers=self._answers_for_prompt(a),
+                reopened=self._reopened_for_prompt(a),
             )
-        text = self.model.complete(prompt).strip()
-        if not text:
+            folding = [e["id"] for e in a["inbox"] if e["folded"] is None]
+            last_try = a["attempts"] >= MAX_ATTEMPTS - 1
+        reply = self.model.complete(
+            prompt, max_tokens=max(self.cfg.max_tokens, PLAN_TOKENS)
+        ).strip()
+        if not reply:
             raise ValueError("empty plan from model")
         with self.lock:
+            text, graph, repairs = self._plan_from_reply(a, reply, last_try)
             os.makedirs(self.plans_dir(aid), exist_ok=True)
             with open(os.path.join(self.plans_dir(aid), f"v{n}.md"), "w") as f:
                 f.write(text + "\n")
             a["plan_version"] = n
-            self.log(f"wrote plan v{n}", aid)
+            a["plan_graph"] = graph
+            a["plan_repairs"] = repairs[:20]
+            a["plan_label"] = a.get("next_label")
+            a["next_label"] = None
+            for e in a["inbox"]:
+                if e["id"] in folding and e["folded"] is None:
+                    e["folded"] = n
+            self.log(
+                f"wrote plan v{n}: {len(graph['nodes'])} steps"
+                + (
+                    f", {len(folding)} contribution(s) folded"
+                    if folding
+                    else ""
+                )
+                + (f", {len(repairs)} repair(s) to the map" if repairs else ""),
+                aid,
+            )
             self.touch(a, ["plan"])
+
+    def _reread_ok(self, a):
+        """Count one feedback-loop call if it fits today's caps."""
+        c = self.g.setdefault("rereads", {})
+        if c.get("day") != utc_day():
+            c.clear()
+            c.update({"day": utc_day(), "total": 0, "by_alembic": {}})
+        per = c["by_alembic"].get(a["id"], 0)
+        if (
+            c["total"] >= self.cfg.rereads_per_day
+            or per >= self.cfg.rereads_per_alembic_day
+        ):
+            return False
+        c["total"] += 1
+        c["by_alembic"][a["id"]] = per + 1
+        self.save_global()
+        return True
+
+    def _step_reread(self, aid):
+        """The feedback loop: ONE model call re-reads the questions and the
+        plan in the light of every event not read yet; it replies to new
+        comments and may reopen, change or add a question. A change folds
+        the plan at once (plan vN+1, then a checkpoint)."""
+        with self.lock:
+            a = self._get(aid)
+            batch = [e for e in a["inbox"] if not e["reread"]]
+            if not batch or a["stage"] == "locked":
+                return
+            if not self._reread_ok(a):
+                for e in batch:
+                    e["reread"] = True
+                self.log(
+                    "the feedback loop is at today's cap: new things wait for Fold",
+                    aid,
+                )
+                return
+            events = "\n".join(f"{e['id']}: {e['text']}" for e in batch)
+            prompt = load_prompt(
+                "reread",
+                goal=self._goal_text(a),
+                sources=self._source_list_for_prompt(a),
+                details=self._details_for_prompt(a),
+                questions=self._questions_for_prompt(a),
+                plan=self.plan_text(aid, a["plan_version"])[:3000]
+                or "(no plan yet)",
+                events=events,
+            )
+            comment_ids = [e["id"] for e in batch if e["kind"] == "comment"]
+        reply_text = self.model.complete(prompt)
+        with self.lock:
+            try:
+                replies, changes = validate_reread(
+                    first_json_object(reply_text),
+                    comment_ids,
+                    a["questions"],
+                    {e["id"] for e in batch},
+                )
+            except ValueError:
+                replies, changes = [], []
+                self.log(
+                    "the re-read reply was not usable; nothing changed", aid
+                )
+            by_id = {e["id"]: e for e in batch}
+            said = []
+            for ch in changes:
+                said.append(
+                    self._apply_change(
+                        a, ch, by_id.get(ch["from"]) or batch[-1]
+                    )
+                )
+            replied = {r["comment"] for r in replies}
+            for cid in comment_ids:
+                if cid not in replied:  # every comment gets an answer
+                    replies.append(
+                        {
+                            "comment": cid,
+                            "text": (
+                                "Read it. This changed: "
+                                + "; ".join(said)
+                                + "."
+                                if said
+                                else "Read it. No question changes; it feeds the next plan version."
+                            ),
+                        }
+                    )
+            for r in replies:
+                c = next(
+                    (x for x in a["comments"] if x["id"] == r["comment"]), None
+                )
+                if c:
+                    self._add_comment(
+                        a,
+                        c["on"],
+                        AGENT_NAME,
+                        r["text"],
+                        agent=True,
+                        reply_to=c["id"],
+                    )
+                    self._notify(a, "reply", f"{AGENT_NAME}: {r['text']}"[:200])
+            for e in batch:
+                e["reread"] = True
+            if changes:
+                a["next_label"] = "flux"
+                add = [
+                    s
+                    for s in ("plan", "checkpoint", "ask")
+                    if s not in a["pending"]
+                ]
+                a["pending"][1:1] = add  # right after this step
+            self._set_stage(a, self._natural_stage(a))
+            self.log(
+                f"re-read {len(batch)} new thing(s): {len(replies)} repl(ies), "
+                f"{len(changes)} question change(s)",
+                aid,
+            )
+            self.touch(a, ["comment", "question", "stage", "notify"])
+
+    def _apply_change(self, a, ch, ev):
+        """Apply one checked change and append it to the question's history."""
+        url = ev.get("url")
+        who = ev.get("by") or "someone"
+        kind = ev.get("kind")
+        by = f"{kind} by {who}" if kind in ("comment", "note") else kind
+        if ch["op"] == "add":
+            n = len(a["questions"]) + 1
+            topic = slugify("x://" + ch["question"], limit=24) or "added"
+            qid = f"q{n}-{topic}"
+            while any(q["qid"] == qid for q in a["questions"]):
+                n += 1
+                qid = f"q{n}-{topic}"
+            a["questions"].append(
+                {
+                    "n": n,
+                    "qid": qid,
+                    "text": ch["question"],
+                    "options": ch["options"],
+                    "pick": ch["pick"],
+                    "why": ch["why_pick"] or ch["why"],
+                    "status": "open",
+                    "history": [
+                        {
+                            "rev": 1,
+                            "text_before": "",
+                            "answer_before": None,
+                            "why_changed": ch["why"],
+                            "by_source_url": url,
+                            "by": by,
+                            "event": ev["id"],
+                            "op": "add",
+                            "at": utc_now(),
+                        }
+                    ],
+                    "answer": None,
+                    "answer_letter": None,
+                    "by": None,
+                    "at": utc_now(),
+                }
+            )
+            a["max_questions"] = max(
+                self._max_questions(a), len(a["questions"])
+            )
+            a["done"] = False
+            self._notify(a, "change", f"new question {qid}: {ch['why']}"[:200])
+            return f"added {qid}"
+        q = next(x for x in a["questions"] if x["qid"] == ch["qid"])
+        opts = " ".join(f"{k}: {v}." for k, v in sorted(q["options"].items()))
+        before = None
+        if q.get("answer"):
+            before = (
+                f"{q['answer_letter']}: {q['answer']}"
+                if q.get("answer_letter")
+                else q["answer"]
+            )
+        q.setdefault("history", []).append(
+            {
+                "rev": len(q.get("history", [])) + 1,
+                "text_before": f"{q['text']} {opts}".strip(),
+                "answer_before": before,
+                "why_changed": ch["why"],
+                "by_source_url": url,
+                "by": by,
+                "event": ev["id"],
+                "op": ch["op"],
+                "at": utc_now(),
+            }
+        )
+        if ch["question"]:
+            q["text"] = ch["question"]
+        if ch["options"]:
+            q["options"] = ch["options"]
+            q["pick"] = ch["pick"]
+        if ch["why_pick"]:
+            q["why"] = ch["why_pick"]
+        if q["pick"] not in q["options"]:
+            q["pick"] = sorted(q["options"])[0]
+        reopened = q.get("status") == "answered"
+        if reopened:
+            q.update(
+                {
+                    "status": "reopened",
+                    "answer": None,
+                    "answer_letter": None,
+                    "by": None,
+                }
+            )
+            a["done"] = False
+        self._notify(
+            a,
+            "change",
+            f"{q['qid']} {'reopened' if reopened else 'changed'}: {ch['why']}"[
+                :200
+            ],
+        )
+        return f"{q['qid']} {'reopened' if reopened else 'changed'}"
 
     def version_name(self, a):
         n = a["plan_version"]
+        if a.get("plan_label"):
+            return f"{a['id']}-v{n}-{a['plan_label']}"
         answered = [q for q in a["questions"] if q.get("status") == "answered"]
         label = answered[-1]["qid"] if (n > 0 and answered) else "intake"
         return f"{a['id']}-v{n}-{label}"
@@ -1078,9 +1802,13 @@ class Agent:
             answered = [
                 q for q in a["questions"] if q.get("status") == "answered"
             ]
-            # Drop a stale open question (e.g. after a rewind).
-            a["questions"] = answered
-            if len(answered) >= self.cfg.max_questions:
+            if self._open_question(a):
+                # A question is still open (asked, added or reopened by the
+                # loop): the owner answers it first. No model call.
+                self._set_stage(a, self._natural_stage(a))
+                self.touch(a, ["stage"])
+                return None
+            if len(answered) >= self._max_questions(a):
                 return self._finish(a)
             prompt = load_prompt(
                 "question",
@@ -1094,6 +1822,8 @@ class Agent:
             if q["done"]:
                 return self._finish(a)
             n = len(a["questions"]) + 1
+            while any(x["qid"] == f"q{n}-{q['topic']}" for x in a["questions"]):
+                n += 1
             a["questions"].append(
                 {
                     "n": n,
@@ -1110,14 +1840,14 @@ class Agent:
                     "at": utc_now(),
                 }
             )
-            self._set_stage(a, "interview")
+            self._set_stage(a, self._natural_stage(a))
             self.log(f"asked q{n}", aid)
             self.touch(a, ["question", "stage"])
         return None
 
     def _finish(self, a):
         a["done"] = True
-        self._set_stage(a, "map")
+        self._set_stage(a, self._natural_stage(a))
         self.log("plan ready", a["id"])
         self.touch(a, ["question", "stage"])
 
@@ -1128,8 +1858,25 @@ class Agent:
             {"letter": k, "text": v} for k, v in sorted(q["options"].items())
         ]
 
-    def alembic_json(self, aid, role):
-        """The contract shape the page and the kit render from."""
+    def _question_json(self, q, comments):
+        return {
+            "qid": q["qid"],
+            "text": q["text"],
+            "options": self._options(q),
+            "pick": q["pick"],
+            "why": q.get("why", ""),
+            "answer": q.get("answer"),
+            "answer_letter": q.get("answer_letter"),
+            "by": q.get("by"),
+            "at": q.get("at"),
+            "status": q["status"],
+            "history": list(q.get("history", [])),
+            "comments": comments.get(("question", q["qid"]), []),
+        }
+
+    def alembic_json(self, aid, role, admin=False):
+        """The contract shape the page and the kit render from. Keys are
+        only ever added, never renamed."""
         with self.lock:
             a = self._get(aid)
             n = a["plan_version"]
@@ -1138,21 +1885,71 @@ class Agent:
                 q for q in a["questions"] if q.get("status") == "answered"
             ]
             contributors = []
-            for x in a["sources"] + a["details"]:
-                if x["by"] not in ("owner", *contributors):
+            for x in a["sources"] + a["details"] + a["comments"]:
+                if x["by"] not in ("owner", AGENT_NAME, *contributors):
                     contributors.append(x["by"])
             vs = a["versions"]
 
             def raw(f):
                 return f"/a/{aid}/sources/{f}" if f else None
 
-            return {
+            comments = {}
+            all_comments = []
+            for c in a["comments"]:
+                cj = {
+                    "id": c["id"],
+                    "on": dict(c["on"]),
+                    "by": c["by"],
+                    "text": c["text"],
+                    "at": c["at"],
+                    "agent": bool(c.get("agent")),
+                    "reply_to": c.get("reply_to"),
+                }
+                all_comments.append(cj)
+                comments.setdefault(
+                    (c["on"]["kind"], c["on"]["ref"]), []
+                ).append(cj)
+            graph = a["plan_graph"]
+            cur_json = None
+            if cur:
+                qj = self._question_json(cur, comments)
+                cur_json = {
+                    k: qj[k]
+                    for k in (
+                        "qid",
+                        "text",
+                        "options",
+                        "pick",
+                        "why",
+                        "status",
+                        "history",
+                        "comments",
+                    )
+                }
+            queued = [
+                {"qid": q["qid"], "text": q["text"], "status": q["status"]}
+                for q in a["questions"]
+                if q.get("status") in ("open", "reopened") and q is not cur
+            ]
+            changes = []
+            for q in a["questions"]:
+                for h in q.get("history", []):
+                    changes.append(dict(h, qid=q["qid"], text_now=q["text"]))
+            changes.sort(key=lambda h: h.get("at") or "", reverse=True)
+            unfolded = [e for e in a["inbox"] if e["folded"] is None]
+            out = {
                 "id": aid,
                 "title": a["title"],
                 "visibility": a["visibility"],
                 "role": role,
                 "rev": a["rev"],
                 "stage": a["stage"],
+                "direction": a.get("direction", ""),
+                "seed": bool(a.get("seed_id")),
+                "copied_from": a.get("copied_from"),
+                "can_copy": bool(
+                    admin or (role == "owner" and a["visibility"] == "public")
+                ),
                 "goal": {
                     "text": a["goal"]["text"],
                     "created_at": a["goal"]["created_at"],
@@ -1170,48 +1967,55 @@ class Agent:
                             "md": raw(s.get("md")),
                         },
                         "by": s["by"],
-                        "comments": list(s.get("comments", [])),
+                        "note": s.get("note", ""),
+                        "comments": comments.get(("source", str(s["n"])), []),
                     }
                     for s in a["sources"]
                 ],
                 "details": [dict(d) for d in a["details"]],
                 "interview": {
-                    "current": (
-                        {
-                            "qid": cur["qid"],
-                            "text": cur["text"],
-                            "options": self._options(cur),
-                            "pick": cur["pick"],
-                            "why": cur["why"],
-                            "status": cur["status"],
-                            "history": list(cur.get("history", [])),
-                        }
-                        if cur
-                        else None
-                    ),
+                    "current": cur_json,
                     "answered": [
-                        {
-                            "qid": q["qid"],
-                            "text": q["text"],
-                            "options": self._options(q),
-                            "pick": q["pick"],
-                            "answer": q["answer"],
-                            "answer_letter": q["answer_letter"],
-                            "by": q.get("by"),
-                            "at": q.get("at"),
-                            "status": q["status"],
-                            "history": list(q.get("history", [])),
-                        }
-                        for q in answered
+                        self._question_json(q, comments) for q in answered
                     ],
-                    "max": self.cfg.max_questions,
+                    "queued": queued,
+                    "max": max(self._max_questions(a), len(answered)),
                     "done": bool(a["done"]),
+                },
+                "comments": all_comments,
+                "changes": changes,
+                "loop": {
+                    "unfolded": len(unfolded),
+                    "pending": [
+                        p for p in a["pending"] if p in ("reread", "plan")
+                    ],
+                    "items": [
+                        {k: e[k] for k in ("id", "kind", "text", "by", "at")}
+                        for e in unfolded[-10:]
+                    ],
                 },
                 "plan": {
                     "version": n,
                     "text": self.plan_text(aid, n) if n >= 0 else "",
                     "changed_since_prev": "\n".join(self.plan_diff(aid, n)),
-                    "graph": a["plan_graph"],
+                    "graph": graph,
+                    "order": topo_order(graph),
+                    "traverse": traverse(
+                        graph, a["sources"], a["questions"], raw
+                    ),
+                    "node_comments": {
+                        nd["id"]: comments.get(("node", nd["id"]), [])
+                        for nd in graph["nodes"]
+                    },
+                    "repairs": list(a.get("plan_repairs", [])),
+                    "eject": (
+                        {
+                            "md": f"/a/{aid}/plan.md",
+                            "json": f"/a/{aid}/plan.json",
+                        }
+                        if n >= 0 or graph["nodes"]
+                        else None
+                    ),
                 },
                 "versions": [
                     {
@@ -1227,8 +2031,24 @@ class Agent:
                 "counts": {
                     "sources": len(a["sources"]),
                     "answers": len(answered),
+                    "comments": len(a["comments"]),
                 },
+                "notifications": (
+                    self.notifications(aid) if role == "owner" else None
+                ),
             }
+            return out
+
+    def eject(self, aid, fmt, base=""):
+        """The plan to take away: "md" (text) or "json" (the graph)."""
+        with self.lock:
+            a = self._get(aid)
+            graph = a["plan_graph"]
+            if fmt == "json":
+                return eject_json(a, graph, base)
+            return eject_md(
+                a, graph, self.plan_text(aid, a["plan_version"]), base
+            )
 
     def public_alembics(self):
         with self.lock:
@@ -1242,37 +2062,69 @@ class Agent:
             )
 
     def index_json(self):
+        """Public Alembics only. Two link when they captured the same source
+        URL ("kind": "source"). Failing that, they link when they share a
+        registered domain ("kind": "domain"), except a domain that more than
+        half of the public Alembics use (with four or more), which would
+        join everything to everything."""
         with self.lock:
             pubs = self.public_alembics()
-            nodes = [
-                {
-                    "id": a["id"],
-                    "title": a["title"],
-                    "sources": len(a["sources"]),
-                    "answers": sum(
-                        1
-                        for q in a["questions"]
-                        if q.get("status") == "answered"
-                    ),
-                    "public": True,
-                }
-                for a in pubs
-            ]
-            # Two public Alembics link when they share a source URL's domain.
-            doms = {
-                a["id"]: {
-                    re.sub(
-                        r"^www\.",
-                        "",
-                        urllib.parse.urlparse(s["url"]).netloc.lower(),
-                    )
-                    for s in a["sources"]
-                }
+            nodes = []
+            for a in pubs:
+                answers = sum(
+                    1 for q in a["questions"] if q.get("status") == "answered"
+                )
+                nodes.append(
+                    {
+                        "id": a["id"],
+                        "title": a["title"],
+                        "sources": len(a["sources"]),
+                        "answers": answers,
+                        "public": True,
+                        "stage": a["stage"],
+                        "comments": len(a["comments"]),
+                        "steps": len(a["plan_graph"]["nodes"]),
+                    }
+                )
+            urls = {
+                a["id"]: {url_key(s["url"]): s["url"] for s in a["sources"]}
                 for a in pubs
             }
+            doms = {
+                a["id"]: {registered_domain(s["url"]) for s in a["sources"]}
+                for a in pubs
+            }
+            common = set()
+            if len(pubs) >= 4:
+                tally = {}
+                for ds in doms.values():
+                    for d in ds:
+                        tally[d] = tally.get(d, 0) + 1
+                common = {d for d, k in tally.items() if k * 2 > len(pubs)}
             links = []
             for i, x in enumerate(pubs):
                 for y in pubs[i + 1 :]:
-                    if doms[x["id"]] & doms[y["id"]]:
-                        links.append({"source": x["id"], "target": y["id"]})
+                    same = sorted(set(urls[x["id"]]) & set(urls[y["id"]]))
+                    if same:
+                        links.append(
+                            {
+                                "source": x["id"],
+                                "target": y["id"],
+                                "kind": "source",
+                                "shared": [urls[x["id"]][k] for k in same],
+                            }
+                        )
+                        continue
+                    dom = sorted(
+                        (doms[x["id"]] & doms[y["id"]]) - common - {""}
+                    )
+                    if dom:
+                        links.append(
+                            {
+                                "source": x["id"],
+                                "target": y["id"],
+                                "kind": "domain",
+                                "shared": dom,
+                            }
+                        )
             return {"rev": self.bus.index_rev, "nodes": nodes, "links": links}

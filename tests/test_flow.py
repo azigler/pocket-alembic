@@ -118,7 +118,15 @@ class Interview(AgentCase):
         self.assertEqual(j["interview"]["max"], 3)
         self.assertEqual(j["stage"], "map")
         self.assertEqual(j["plan"]["version"], 3)
-        self.assertEqual(j["plan"]["graph"], {"nodes": [], "edges": []})
+        g = j["plan"]["graph"]
+        self.assertTrue(g["nodes"])
+        for n in g["nodes"]:
+            self.assertLessEqual(
+                {"id", "label", "done", "check", "sources", "group"}, set(n)
+            )
+            self.assertTrue(n["check"])
+        self.assertEqual(g["nodes"][0]["sources"], ["https://example.com/a"])
+        self.assertTrue(g["edges"])
         self.assertEqual(self.world.sent, [])  # no mail from a page Alembic
 
     def test_locked_refuses_answers_and_contributions(self):
