@@ -1269,9 +1269,15 @@ class Agent:
     def retry(self, aid):
         with self.lock:
             a = self._get(aid)
+            step = a["stuck"]
             a["stuck"] = ""
             a["attempts"] = 0
+            self.log(
+                f"owner retried the stuck step {step}" if step else "owner pressed retry: nothing was stuck",
+                aid,
+            )
             self.save_alembic(a)
+            self.touch(a, ["version"])
         self.kick(aid)
 
     # --- the step machine -------------------------------------------
@@ -1966,6 +1972,8 @@ class Agent:
             prompt = load_prompt(
                 "question",
                 goal=self._goal_text(a),
+                sources=self._source_list_for_prompt(a, chars=200)
+                or "(none yet)",
                 plan=self.plan_text(aid, a["plan_version"]),
                 details=self._details_for_prompt(a),
                 answers=self._answers_for_prompt(a),
@@ -2109,6 +2117,7 @@ class Agent:
                 "rev": a["rev"],
                 "stage": a["stage"],
                 "paused": PAUSED_TEXT if a.get("paused") else None,
+                "stuck": a.get("stuck") or None,
                 "direction": a.get("direction", ""),
                 "seed": bool(a.get("seed_id")),
                 "copied_from": self._copied_from(a, admin),

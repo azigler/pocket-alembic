@@ -208,6 +208,11 @@ FOOT = (
 # --- the index ------------------------------------------------------------------
 
 
+# The seed of the Alembic that planned this app (seeds/self-seed.json): the
+# index features it first.
+FEATURED_SEED = "pocket-alembic-made-itself"
+
+
 def render_index(agent, strip, admin, actions_enabled, notice=""):
     cfg = agent.cfg
     out = [_head("Pocket Alembic", "index"), _masthead()]
@@ -229,6 +234,24 @@ def render_index(agent, strip, admin, actions_enabled, notice=""):
         " Alembics, each at a different stage. Or start your own: it is private"
         " unless you choose public, and its links are the only way in.</p></section>"
     )
+    featured = next(
+        (
+            a
+            for a in agent.alembics.values()
+            if a.get("seed_id") == FEATURED_SEED and a["visibility"] == "public"
+        ),
+        None,
+    )
+    if featured:
+        out.append(
+            '<section id="featured" class="pa-card pa-featured">'
+            "<h2>How this app planned itself</h2>"
+            "<p>This app was planned in its own Alembic: the goal, the sources, the"
+            " interview and the plan that built it in one weekend. Walk its map, then"
+            " press &ldquo;Try this one yourself&rdquo; to make it yours.</p>"
+            f'<p><a class="pa-btn pa-primary" href="/a/{_e(featured["id"])}">'
+            f'Open &ldquo;{_e(featured["title"])}&rdquo;</a></p></section>'
+        )
     if notice:
         out.append(f'<p class="pa-notice">{_e(notice)}</p>')
     if not cfg.intake_on:
@@ -407,12 +430,12 @@ def render_alembic(agent, aid, role, reveal=None, admin=False):
         out.append(
             '<section id="keys" class="pa-card pa-keys"><h2>Save these links. They are shown once.</h2>'
             "<p>Owner link: answer the interview and change settings. Keep it to yourself.</p>"
-            f'<p><code class="pa-key">{_e(agent.link(aid, ok))}</code></p>'
+            f'<p class="pa-key-row"><code class="pa-key">{_e(agent.link(aid, ok))}</code> <button type="button" class="pa-btn pa-small pa-copy-key" data-copy="{_e(agent.link(aid, ok))}">Copy</button></p>'
         )
         if ck:
             out.append(
                 "<p>Contributor link: share it. Holders can add sources and notes.</p>"
-                f'<p><code class="pa-key">{_e(agent.link(aid, ck))}</code></p>'
+                f'<p class="pa-key-row"><code class="pa-key">{_e(agent.link(aid, ck))}</code> <button type="button" class="pa-btn pa-small pa-copy-key" data-copy="{_e(agent.link(aid, ck))}">Copy</button></p>'
             )
         out.append(
             "<p><small>The links are not stored on this Sprite, only a keyed digest of"
@@ -496,8 +519,9 @@ def render_alembic(agent, aid, role, reveal=None, admin=False):
             f'<form method="post" action="/a/{_e(aid)}/contributor-key" class="pa-form inline pa-confirm"'
             ' data-confirm="Make a new contributor link? The old one stops working.">'
             '<button class="pa-btn">New contributor link</button></form> '
-            f'<form method="post" action="/a/{_e(aid)}/retry" class="pa-form pa-live-form inline">'
-            '<button class="pa-btn">Retry a stuck step</button></form>'
+            f'<form method="post" action="/a/{_e(aid)}/retry" id="pa-retry" class="pa-form pa-live-form inline"'
+            ' data-done="Retrying the stuck step now. Watch the activity list." hidden>'
+            '<button class="pa-btn">Retry the stuck step: <span id="pa-retry-step"></span></button></form>'
         )
         if not a["questions"] and not a["pending"]:
             out.append(
@@ -541,7 +565,7 @@ def render_new_key(agent, aid, ck):
         _head("New contributor link - Pocket Alembic", "key")
         + _masthead()
         + '<section id="keys" class="pa-card pa-keys"><h2>New contributor link. It is shown once.</h2>'
-        f'<p><code class="pa-key">{_e(agent.link(aid, ck))}</code></p>'
+        f'<p class="pa-key-row"><code class="pa-key">{_e(agent.link(aid, ck))}</code> <button type="button" class="pa-btn pa-small pa-copy-key" data-copy="{_e(agent.link(aid, ck))}">Copy</button></p>'
         "<p>The old contributor link no longer works.</p>"
         f'<p><a href="/a/{_e(aid)}">Back to the Alembic</a></p></section>'
         + FOOT
@@ -557,9 +581,9 @@ def render_copy(agent, src, nid, ok, ck):
         " Save these links: they are shown once.</h2>"
         f"<p>Copied from <code>{_e(src)}</code> into <code>{_e(nid)}</code>.</p>"
         "<p>Owner link: answer, comment, fold and lock. Keep it to yourself.</p>"
-        f'<p><code class="pa-key">{_e(agent.link(nid, ok))}</code></p>'
+        f'<p class="pa-key-row"><code class="pa-key">{_e(agent.link(nid, ok))}</code> <button type="button" class="pa-btn pa-small pa-copy-key" data-copy="{_e(agent.link(nid, ok))}">Copy</button></p>'
         "<p>Contributor link: share it with a friend. Holders add sources, notes and comments.</p>"
-        f'<p><code class="pa-key">{_e(agent.link(nid, ck))}</code></p>'
+        f'<p class="pa-key-row"><code class="pa-key">{_e(agent.link(nid, ck))}</code> <button type="button" class="pa-btn pa-small pa-copy-key" data-copy="{_e(agent.link(nid, ck))}">Copy</button></p>'
         f'<p><a class="pa-btn pa-primary" href="/a/{_e(nid)}">Open the copy</a></p></section>'
         + FOOT
         + "</body></html>"

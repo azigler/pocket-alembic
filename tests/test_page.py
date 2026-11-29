@@ -691,3 +691,62 @@ class CapMessages(ServerCase):
         status, html, _ = self.post("/new", {"idea": "Plan a picnic."})
         self.assertEqual(status, 429)
         self.assertIn("This Sprite has made today", html)
+
+
+class HoneyCraneFixes(ServerCase):
+    """Zig 11-29 (honey-crane-45): the model took 'Alembic' for a flask;
+    no-sources Alembics got a strange first question; no copy button; the
+    retry button said 'Saved' and did nothing visible."""
+
+    def test_every_prompt_defines_the_app(self):
+        from pocket_alembic.model import load_prompt
+
+        for name in ("plan", "question", "reread"):
+            text = load_prompt(name, goal="Plan a picnic.")
+            self.assertIn("ABOUT THIS APP", text, name)
+            self.assertIn("NOT a distilling flask", text, name)
+
+    def test_question_prompt_says_no_sources_yet(self):
+        seen = []
+        orig = self.agent.model.complete
+
+        def spy(prompt, **kw):
+            seen.append(prompt)
+            return orig(prompt, **kw)
+
+        self.agent.model.complete = spy
+        self.create(idea="Plan a picnic.", links=[])
+        qs = [p for p in seen if p.startswith("TASK: question")]
+        self.assertTrue(qs, "no question prompt was sent")
+        self.assertIn("SOURCES CAPTURED SO FAR:\n(no sources)", qs[0])
+
+    def test_featured_card_shows_the_public_self_seed_only(self):
+        from pocket_alembic import page
+
+        aid, _, _ = self.create(visibility="public")
+        _, html, _ = self.get("/")
+        self.assertNotIn('id="featured"', html)
+        self.agent.alembics[aid]["seed_id"] = page.FEATURED_SEED
+        _, html, _ = self.get("/")
+        self.assertIn('id="featured"', html)
+        self.assertIn(f'href="/a/{aid}"', html)
+        self.agent.alembics[aid]["visibility"] = "private"
+        _, html, _ = self.get("/")
+        self.assertNotIn('id="featured"', html)
+
+    def test_shown_keys_have_copy_buttons(self):
+        aid, _, _ = self.create(visibility="public")
+        status, html, _ = self.post(f"/a/{aid}/copy", {"at": "current"})
+        self.assertEqual(status, 200)
+        self.assertEqual(html.count('class="pa-btn pa-small pa-copy-key"'), 2)
+
+    def test_stuck_is_in_the_json_and_retry_says_what_it_did(self):
+        aid, okey, _ = self.create(visibility="public")
+        self.assertIsNone(self.agent.alembic_json(aid, "owner")["stuck"])
+        self.agent.alembics[aid]["stuck"] = "plan"
+        self.assertEqual(self.agent.alembic_json(aid, "owner")["stuck"], "plan")
+        self.agent.retry(aid)
+        texts = [e["text"] for e in self.agent.g.get("events", [])] + [
+            e["text"] for e in self.agent.alembics[aid].get("events", [])
+        ]
+        self.assertTrue(any("retried the stuck step plan" in t for t in texts), texts[-3:])

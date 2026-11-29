@@ -1,0 +1,347 @@
+{
+ "seeds": [
+  {
+   "seed_id": "pocket-alembic-made-itself",
+   "title": "How this app planned itself: a Hacksgiving entry in one weekend",
+   "goal_text": "Enter Fly.io Hacksgiving before midnight PST on Sun 29 Nov with a personal agent that runs on a Sprite and uses a connector, and give it a real shot at a prize.",
+   "visibility": "public",
+   "stage": "map",
+   "direction": "b",
+   "locked": false,
+   "sources": [
+    {
+     "url": "https://fly.io/hacksgiving",
+     "note": "The rules: a personal agent on a Sprite that uses at least one Sprites connector; a social post with a short demo tagging @flydotio, plus a form with a code link, a demo link and one or two sentences, before midnight PST Sun 29 Nov. Prizes: $2,500, $1,500, and $1,000 for the strangest agent."
+    },
+    {
+     "url": "https://fly.io/sprites/",
+     "note": "What a Sprite gives an agent: a disk that survives sleep, a whole-filesystem checkpoint in about a second with restore, its own HTTPS URL that wakes it, and connectors that reach a service without the credential entering the Sprite."
+    },
+    {
+     "url": "https://fly.io/sprites/ecosystem/",
+     "note": "The connector list: email (AgentMail), web capture (Firecrawl), models (OpenRouter) and 60+ more. Each one used here has a reason to exist."
+    },
+    {
+     "url": "https://openrouter.ai/docs/quickstart",
+     "note": "One capped model key through a connector: the plan, the interview and the replies all use it, and the spend stays visible."
+    },
+    {
+     "url": "https://choosealicense.com/licenses/mit/",
+     "note": "MIT: short, permissive, and fine for a public repo a judge can clone."
+    }
+   ],
+   "details": [
+    {
+     "by": "Andrew",
+     "text": "lets plan a submission now for this fly.io hackathon we could submit to in the next day and potentially win prize money"
+    },
+    {
+     "by": "Andrew",
+     "text": "I kind of see Sprites as a personal agent platform, not as an agentic platform tool that we would be hosting or deploying a service for others."
+    },
+    {
+     "by": "Andrew",
+     "text": "We shouldn't demo anything they can't recreate or do too"
+    }
+   ],
+   "interview": [
+    {
+     "qid": "IQ-01",
+     "text": "Which agent do we build?",
+     "options": [
+      {
+       "letter": "A",
+       "text": "A charming steward that files what you email it"
+      },
+      {
+       "letter": "B",
+       "text": "The Pocket Alembic: send it a goal and sources, it builds you a plan"
+      },
+      {
+       "letter": "C",
+       "text": "A sysadmin that watches your Fly apps"
+      }
+     ],
+     "pick": "B",
+     "why": "It is our own planning method in a box, and it uses the disk, checkpoints, the URL and connectors each for a reason.",
+     "answer": "B. The Pocket Alembic.",
+     "answer_letter": "B",
+     "status": "answered"
+    },
+    {
+     "qid": "IQ-02",
+     "text": "Who builds it?",
+     "options": [
+      {
+       "letter": "A",
+       "text": "A build agent writes the app; a design agent styles it and makes the film"
+      },
+      {
+       "letter": "B",
+       "text": "One agent does everything"
+      }
+     ],
+     "pick": "A",
+     "why": "Two agents in parallel fit a one-weekend deadline, and each does what it is good at.",
+     "answer": "A. A build agent builds; a design agent styles and films.",
+     "answer_letter": "A",
+     "status": "answered"
+    },
+    {
+     "qid": "IQ-03",
+     "text": "How does it reach a model?",
+     "options": [
+      {
+       "letter": "A",
+       "text": "A new OpenRouter key with a small spending cap, through the connector"
+      },
+      {
+       "letter": "B",
+       "text": "A local model only"
+      }
+     ],
+     "pick": "A",
+     "why": "The key never enters the Sprite, and a hard cap keeps a public demo safe.",
+     "answer": "A. A new key with a cap.",
+     "answer_letter": "A",
+     "status": "answered"
+    },
+    {
+     "qid": "IQ-04",
+     "text": "Where does the code live?",
+     "options": [
+      {
+       "letter": "A",
+       "text": "A private repo, opened at submission"
+      },
+      {
+       "letter": "B",
+       "text": "Public from the start"
+      }
+     ],
+     "pick": "A",
+     "why": "Less risk while the build is rough.",
+     "answer": "B. Public from the start.",
+     "answer_letter": "B",
+     "status": "answered"
+    },
+    {
+     "qid": "IQ-05",
+     "text": "Which license?",
+     "options": [
+      {
+       "letter": "A",
+       "text": "MIT"
+      },
+      {
+       "letter": "B",
+       "text": "Apache 2.0"
+      }
+     ],
+     "pick": "A",
+     "why": "Short and permissive; nothing here needs a patent grant.",
+     "answer": "A. MIT.",
+     "answer_letter": "A",
+     "status": "answered"
+    },
+    {
+     "qid": "IQ-06",
+     "text": "What does the launch film look like?",
+     "options": [
+      {
+       "letter": "A",
+       "text": "Art leads, with a few real app shots as proof"
+      },
+      {
+       "letter": "B",
+       "text": "A plain screen recording"
+      },
+      {
+       "letter": "C",
+       "text": "All abstract, no app"
+      }
+     ],
+     "pick": "A",
+     "why": "It should feel like a launch, and the few real shots prove the app is real.",
+     "answer": "A. Art leads; the app is an accent.",
+     "answer_letter": "A",
+     "status": "answered"
+    },
+    {
+     "qid": "IQ-07",
+     "text": "When does the post go out?",
+     "options": [
+      {
+       "letter": "A",
+       "text": "LinkedIn tonight, as the contest post"
+      },
+      {
+       "letter": "B",
+       "text": "A short post tonight, the full one on Monday"
+      }
+     ],
+     "pick": "B",
+     "why": "It meets the rule tonight and keeps a Monday launch.",
+     "answer": "A. LinkedIn tonight.",
+     "answer_letter": "A",
+     "status": "answered"
+    }
+   ],
+   "comments": [
+    {
+     "source_url": "https://fly.io/sprites/",
+     "by": "Andrew",
+     "text": "Does a checkpoint keep the whole disk, or just our files?"
+    },
+    {
+     "source_url": "https://fly.io/sprites/",
+     "by": "Alembic",
+     "text": "The whole filesystem, in about a second, with restore. So each version of the plan can be its own checkpoint, and rewinding the plan rewinds everything with it. I added that to the plan as the versions step."
+    }
+   ],
+   "plan": {
+    "text": "Built in one weekend by a small agent crew. The plan ran from the rules to a pick, then the Sprite and its connectors, the app, a second round from feedback (the interview on the page, comments, the reopen-on-new-facts loop, seeds at every stage), a check that visitors can do everything the demo shows, the film, and the post. Every step says how we know it is done.",
+    "graph": {
+     "nodes": [
+      {
+       "id": "rules",
+       "label": "Read the rules and the prizes",
+       "done": true,
+       "check": "A note lists the four rules (personal agent, a Sprite, a connector, post + form before midnight PST) and the three prizes",
+       "sources": [
+        "https://fly.io/hacksgiving"
+       ],
+       "group": "Know"
+      },
+      {
+       "id": "pick",
+       "label": "Pick the agent",
+       "done": true,
+       "check": "IQ-01 answered: the Pocket Alembic",
+       "sources": [
+        "https://fly.io/hacksgiving",
+        "https://fly.io/sprites/"
+       ],
+       "group": "Know"
+      },
+      {
+       "id": "sprite",
+       "label": "A Sprite with its connectors",
+       "done": true,
+       "check": "The Sprite answers at its public URL; email, web capture and the model connector each pass a smoke test",
+       "sources": [
+        "https://fly.io/sprites/",
+        "https://fly.io/sprites/ecosystem/"
+       ],
+       "group": "Build"
+      },
+      {
+       "id": "v1",
+       "label": "First version: goal in, sources captured, a plan out",
+       "done": true,
+       "check": "A goal and two links produce a plan page; the tests pass; the secret scan is clean",
+       "sources": [
+        "https://fly.io/sprites/",
+        "https://openrouter.ai/docs/quickstart"
+       ],
+       "group": "Build"
+      },
+      {
+       "id": "rev2",
+       "label": "Second round from feedback: interview on the page, comments, the reopen loop",
+       "done": true,
+       "check": "A new comment gets the agent's reply and can reopen a question, with the reason shown",
+       "sources": [
+        "https://fly.io/sprites/"
+       ],
+       "group": "Build"
+      },
+      {
+       "id": "seeds",
+       "label": "Example Alembics at every stage",
+       "done": true,
+       "check": "The index shows public examples at each stage: sources, interview, flux, map, locked",
+       "sources": [],
+       "group": "Build"
+      },
+      {
+       "id": "visitor",
+       "label": "Everything the demo shows, a visitor can do",
+       "done": true,
+       "check": "In a real browser at phone and desktop size: create, copy a public Alembic, comment and fold all work, with no errors",
+       "sources": [
+        "https://fly.io/hacksgiving"
+       ],
+       "group": "Check"
+      },
+      {
+       "id": "polish",
+       "label": "First-run polish from Andrew's own test",
+       "done": false,
+       "check": "A new Alembic without sources asks for sources first; Randomize fills a goal and links; the key has a copy button",
+       "sources": [],
+       "group": "Check"
+      },
+      {
+       "id": "film",
+       "label": "The launch film",
+       "done": false,
+       "check": "A 60-90 s film, art-led, with a few real app shots, linked from the post",
+       "sources": [],
+       "group": "Ship"
+      },
+      {
+       "id": "post",
+       "label": "Post and submit",
+       "done": false,
+       "check": "The post is live tagging Fly.io, and the form is sent with the code link, the demo link and the sentence",
+       "sources": [
+        "https://fly.io/hacksgiving",
+        "https://github.com/azigler/pocket-alembic"
+       ],
+       "group": "Ship"
+      }
+     ],
+     "edges": [
+      {
+       "source": "rules",
+       "target": "pick"
+      },
+      {
+       "source": "pick",
+       "target": "sprite"
+      },
+      {
+       "source": "sprite",
+       "target": "v1"
+      },
+      {
+       "source": "v1",
+       "target": "rev2"
+      },
+      {
+       "source": "rev2",
+       "target": "seeds"
+      },
+      {
+       "source": "seeds",
+       "target": "visitor"
+      },
+      {
+       "source": "visitor",
+       "target": "polish"
+      },
+      {
+       "source": "polish",
+       "target": "film"
+      },
+      {
+       "source": "film",
+       "target": "post"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

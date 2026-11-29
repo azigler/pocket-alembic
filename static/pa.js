@@ -169,7 +169,7 @@
             f.querySelectorAll('textarea, input[type=url]').forEach((i) => {
               i.value = '';
             });
-            say('Saved.');
+            say(f.getAttribute('data-done') || 'Saved.');
             after();
           })
           .catch((e) => {
@@ -243,6 +243,13 @@
     function render(j) {
       data = j;
       var c;
+      // The retry button shows only while a step is stuck, and names it.
+      var rf = $('pa-retry');
+      if (rf) {
+        rf.hidden = !j.stuck;
+        var rs = $('pa-retry-step');
+        if (rs) rs.textContent = j.stuck || '';
+      }
       if ((c = changed('head', [j.title, j.visibility, j.stage]))) {
         $('pa-title').textContent = j.title;
         var vis = $('pa-vis');
@@ -1068,6 +1075,32 @@
     refresh();
     live('/events', refresh);
   }
+
+  // Copy buttons beside shown key links.
+  Array.prototype.forEach.call(document.querySelectorAll('.pa-copy-key'), (b) => {
+    b.addEventListener('click', () => {
+      var text = b.getAttribute('data-copy') || '';
+      var done = () => {
+        b.textContent = 'Copied';
+        setTimeout(() => {
+          b.textContent = 'Copy';
+        }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, () => say('Copy failed: select the link and copy it.', true));
+      } else {
+        var r = document.createRange();
+        var code = b.previousElementSibling;
+        if (code) {
+          r.selectNodeContents(code);
+          var s = window.getSelection();
+          s.removeAllRanges();
+          s.addRange(r);
+        }
+        say('Selected: press Ctrl+C or Cmd+C to copy.');
+      }
+    });
+  });
 
   if (page === 'alembic') alembicPage();
   else if (page === 'index') indexPage();
