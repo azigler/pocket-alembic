@@ -1,16 +1,30 @@
-"""HTTP server: the page, raw captures, the AgentMail webhook, page actions.
+"""HTTP server: the index, one page per Alembic, JSON, live events, raw
+captures, the AgentMail webhook, and the POST actions.
+
+URL map
+  GET  /                      index (start form, open-by-ID, public list)
+  GET  /index.json            public Alembics only (contract shape)
+  GET  /events                SSE for the index
+  GET  /open?id=<id>          redirect to /a/<id>
+  GET  /a/<id>                one Alembic (404 when private and no key)
+  GET  /a/<id>?k=<key>        set the key cookie, redirect to /a/<id>
+  GET  /a/<id>.json           the Alembic (visibility-checked)
+  GET  /a/<id>/events         SSE for one Alembic
+  GET  /a/<id>/sources/<f>    a raw capture, as sandboxed text
+  GET  /a/<id>/plan/v<N>.md   a plan version, as text
+  POST /new                   create from the page (caps + honeypot)
+  POST /a/<id>/answer|source|detail|settings|restore|contributor-key|retry
+  POST /login, /logout, /admin/poll, /admin/restore   (the Sprite owner)
+  POST /webhook/agentmail
+
+Keys: the key cookie is "pa_<id>", HttpOnly, SameSite=Lax, Path=/a (so it
+also reaches /a/<id>.json and /a/<id>/events). Keys never reach a log
+line: log_message is silenced and the agent logs no key.
 
 Sprite URL auth (https://docs.fly.io/sprites/working-with-sprites.md):
-  "sprite config update --url-auth public   # make public
-   sprite config update --url-auth sprite   # back to org-only (the default)"
-A shareable page and the AgentMail webhook need the public mode, so the
-POST actions carry their own guard: ALEMBIC_ADMIN_TOKEN. A login with the
-token sets an HttpOnly, SameSite=Strict cookie; every POST action checks
-that cookie and, when the browser sends one, the Origin header.
-
-Run on a Sprite as a service (https://docs.fly.io/sprites/concepts/services.md):
-  sprite-env services create alembic --cmd python3 --args "-m,pocket_alembic" \
-      --dir <repo dir> --http-port 8080 --env "..."
+a shareable page and the webhook need the public URL mode, so every POST
+carries its own guard: a same-origin check plus the key cookie, or the
+admin cookie for owner-wide actions.
 """
 
 import hashlib
@@ -25,13 +39,40 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import mail as mailmod
 from . import page
+from .checkpoint import CheckpointError
 from .gateway import GatewayError
+from .ids import valid_id
 
-STATIC_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static"
+STATIC_DIR = page.STATIC_DIR
+SOURCE_NAME = re.compile(r"^\d+-[a-z0-9-]+\.(html|md)$")
+KIT_NAME = re.compile(
+    r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.(css|js|svg|png|jpg|webp|woff2|woff|ttf|otf|json|html|txt)$"
 )
-SOURCE_NAME = re.compile(r"^(\d+-[a-z0-9-]+\.(html|md)|sources\.json)$")
-COOKIE = "alembic_admin"
+CTYPES = {
+    "css": "text/css; charset=utf-8",
+    "js": "text/javascript; charset=utf-8",
+    "svg": "image/svg+xml",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "webp": "image/webp",
+    "woff2": "font/woff2",
+    "woff": "font/woff",
+    "ttf": "font/ttf",
+    "otf": "font/otf",
+    "json": "application/json",
+    "html": "text/html; charset=utf-8",
+    "txt": "text/plain; charset=utf-8",
+}
+ADMIN_COOKIE = "alembic_admin"
+FORM_MAX = 64_000
+KEEPALIVE = 15
+STREAM_SECONDS = 600
+PAGE_CSP = (
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';"
+    " script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none';"
+    " form-action 'self'; frame-ancestors 'none'"
+)
+A_ROUTE = re.compile(r"^/a/([^/]+?)(\.json)?(?:/(.*))?$")
 
 
 class App:
@@ -49,15 +90,23 @@ class App:
             hashlib.sha256,
         ).hexdigest()
 
+    @staticmethod
+    def cookies(headers):
+        out = {}
+        for part in headers.get("Cookie", "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k:
+                out[k] = v
+        return out
+
     def is_admin(self, headers):
         if not self.cfg.admin_token:
             return False
-        raw = headers.get("Cookie", "")
-        for part in raw.split(";"):
-            k, _, v = part.strip().partition("=")
-            if k == COOKIE and hmac.compare_digest(v, self.cookie_value()):
-                return True
-        return False
+        v = self.cookies(headers).get(ADMIN_COOKIE, "")
+        return bool(v) and hmac.compare_digest(v, self.cookie_value())
+
+    def key_for(self, headers, aid):
+        return self.cookies(headers).get("pa_" + aid) or None
 
     def poll_soon(self, min_gap=10):
         """Poll in the background, at most once per min_gap seconds."""
@@ -73,9 +122,8 @@ class App:
         try:
             self.agent.poll()
         except (GatewayError, OSError, ValueError) as e:
-            with self.agent.lock:
-                self.agent.log(f"mail poll failed: {str(e)[:160]}")
-                self.agent.save()
+            self.agent.log(f"mail poll failed: {type(e).__name__}")
+            self.agent.save_global()
 
     def poll_forever(self):
         while self.cfg.poll_seconds > 0:
@@ -84,11 +132,16 @@ class App:
 
 
 def make_handler(app):
+    agent = app.agent
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "pocket-alembic"
         sys_version = ""
+        timeout = 60  # a slow or stalled client never holds a thread forever
 
-        def log_message(self, fmt, *args):  # no client addresses in logs
+        def log_message(
+            self, fmt, *args
+        ):  # no client addresses or keys in logs
             pass
 
         # -- helpers --
@@ -107,17 +160,42 @@ def make_handler(app):
             self.end_headers()
             self.wfile.write(body)
 
+        def _html(self, status, html, extra=None):
+            h = {
+                "Content-Security-Policy": PAGE_CSP,
+                "Cache-Control": "no-store",
+            }
+            h.update(extra or {})
+            return self._send(status, html, extra=h)
+
+        def _json(self, obj):
+            return self._send(
+                200,
+                json.dumps(obj),
+                "application/json",
+                {"Cache-Control": "no-store"},
+            )
+
+        def _not_found(self):
+            # One answer for "missing" and "private without a key".
+            return self._send(404, "not found", "text/plain")
+
         def _redirect(self, where="/", extra=None):
             self.send_response(303)
             self.send_header("Location", where)
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cache-Control", "no-store")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.send_header("Content-Length", "0")
             self.end_headers()
 
         def _form(self):
-            n = int(self.headers.get("Content-Length") or 0)
-            if n > 200_000:
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return None
+            if n > FORM_MAX or n < 0:
                 return None
             raw = self.rfile.read(n).decode("utf-8", "replace")
             return {
@@ -128,6 +206,11 @@ def make_handler(app):
             }
 
         def _same_origin(self):
+            if self.headers.get("Sec-Fetch-Site", "") in (
+                "cross-site",
+                "same-site",
+            ):
+                return False
             origin = self.headers.get("Origin")
             if not origin or origin == "null":
                 return origin is None
@@ -137,63 +220,211 @@ def make_handler(app):
 
         def _secure(self):
             host = self.headers.get("Host", "").split(":")[0]
-            return host not in ("127.0.0.1", "localhost")
+            return "" if host in ("127.0.0.1", "localhost") else "; Secure"
+
+        def _client_ip(self):
+            # Best effort: the first X-Forwarded-For hop (the Sprite proxy
+            # adds it), else the peer. A client can forge the header.
+            xff = self.headers.get("X-Forwarded-For", "")
+            first = xff.split(",")[0].strip()
+            return first or self.client_address[0]
+
+        def _done(self, aid):
+            """After a POST: 204 for the page's fetch(), 303 for a plain form."""
+            if self.headers.get("X-PA-Fetch"):
+                self.send_response(204)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return None
+            return self._redirect(f"/a/{aid}")
+
+        def _role(self, aid):
+            return agent.role(
+                aid, self.key_for_request(aid), admin=app.is_admin(self.headers)
+            )
+
+        def key_for_request(self, aid):
+            return app.key_for(self.headers, aid)
 
         # -- GET --
         def do_GET(self):
-            path = urllib.parse.urlparse(self.path).path
+            u = urllib.parse.urlparse(self.path)
+            path, qs = u.path, urllib.parse.parse_qs(u.query)
             if path == "/":
                 app.poll_soon()
-                strip = page.check_connectors(app.agent)
-                with app.agent.lock:
-                    html = page.render(
-                        app.agent,
-                        strip,
-                        app.is_admin(self.headers),
-                        bool(app.cfg.admin_token),
-                    )
-                return self._send(
-                    200, html, extra={"Cache-Control": "no-store"}
+                strip = page.check_connectors(agent)
+                html = page.render_index(
+                    agent,
+                    strip,
+                    app.is_admin(self.headers),
+                    bool(app.cfg.admin_token),
+                )
+                return self._html(200, html)
+            if path == "/index.json":
+                return self._json(agent.index_json())
+            if path == "/events":
+                return self._sse(None)
+            if path == "/open":
+                aid = page.normalize_id((qs.get("id") or [""])[0])
+                if valid_id(aid):
+                    return self._redirect(f"/a/{aid}")
+                return self._html(
+                    404,
+                    page.render_message(
+                        "No such Alembic", "That ID is not one of ours."
+                    ),
                 )
             if path == "/healthz":
                 return self._send(200, "ok", "text/plain")
-            if path == "/static/style.css":
-                with open(os.path.join(STATIC_DIR, "style.css"), "rb") as f:
-                    return self._send(200, f.read(), "text/css")
-            m = re.match(r"^/sources/(.+)$", path)
+            if path in ("/static/style.css", "/static/pa.js"):
+                return self._static(path[len("/static/") :])
+            if path.startswith("/static/kit/"):
+                name = path[len("/static/kit/") :]
+                if KIT_NAME.match(name) and ".." not in name:
+                    return self._static("kit/" + name)
+                return self._not_found()
+            m = A_ROUTE.match(path)
+            if m:
+                return self._get_alembic(
+                    m.group(1), bool(m.group(2)), m.group(3), qs
+                )
+            return self._not_found()
+
+        def _static(self, rel):
+            fp = os.path.join(STATIC_DIR, rel)
+            if not os.path.isfile(fp):
+                return self._not_found()
+            with open(fp, "rb") as f:
+                data = f.read()
+            ext = rel.rsplit(".", 1)[-1].lower()
+            return self._send(
+                200,
+                data,
+                CTYPES.get(ext, "application/octet-stream"),
+                {"Cache-Control": "no-cache"},
+            )
+
+        def _get_alembic(self, aid, is_json, rest, qs):
+            if not valid_id(aid) or aid not in agent.alembics:
+                return self._not_found()
+            if is_json and rest is not None:
+                return self._not_found()
+            key_q = (qs.get("k") or [None])[0]
+            if key_q is not None and not is_json and rest is None:
+                role = agent.role(aid, key_q)
+                if role in ("owner", "contributor"):
+                    cookie = f"pa_{aid}={key_q}; Path=/a; HttpOnly; SameSite=Lax; Max-Age=31536000{self._secure()}"
+                    return self._redirect(f"/a/{aid}", {"Set-Cookie": cookie})
+                if role == "viewer":
+                    return self._redirect(f"/a/{aid}")
+                return self._not_found()
+            role = self._role(aid)
+            if role is None:
+                return self._not_found()
+            if is_json:
+                return self._json(agent.alembic_json(aid, role))
+            if rest is None:
+                app.poll_soon()
+                reveal = None
+                key = self.key_for_request(aid)
+                if role == "owner" and key:
+                    reveal = agent.reveal_keys(aid, key)
+                return self._html(
+                    200, page.render_alembic(agent, aid, role, reveal)
+                )
+            if rest == "events":
+                return self._sse(aid)
+            m = re.match(r"^sources/(.+)$", rest)
             if m and SOURCE_NAME.match(m.group(1)):
-                fp = os.path.join(app.agent.sources_dir, m.group(1))
+                fp = os.path.join(agent.sources_dir(aid), m.group(1))
                 if os.path.isfile(fp):
                     with open(fp, "rb") as f:
                         data = f.read()
                     # Raw third-party HTML is shown as text and sandboxed: never run.
-                    ctype = (
-                        "application/json"
-                        if fp.endswith(".json")
-                        else "text/plain; charset=utf-8"
-                    )
                     return self._send(
                         200,
                         data,
-                        ctype,
+                        "text/plain; charset=utf-8",
                         {
                             "Content-Security-Policy": "sandbox; default-src 'none'"
                         },
                     )
-            m = re.match(r"^/plan/v(\d+)\.md$", path)
+            m = re.match(r"^plan/v(\d+)\.md$", rest)
             if m:
-                text = app.agent.plan_text(int(m.group(1)))
+                text = agent.plan_text(aid, int(m.group(1)))
                 if text:
                     return self._send(200, text, "text/plain; charset=utf-8")
-            return self._send(404, "not found", "text/plain")
+            return self._not_found()
+
+        # -- live events --
+        def _sse(self, aid):
+            if aid is not None and self._role(aid) is None:
+                return self._not_found()
+            bus = agent.bus
+            if not bus.streams.acquire(blocking=False):
+                return self._send(
+                    503,
+                    "too many live streams; poll instead",
+                    "text/plain",
+                    {"Retry-After": "10"},
+                )
+            try:
+                key = self.key_for_request(aid) if aid else None
+                admin = app.is_admin(self.headers)
+
+                def rev():
+                    if aid is None:
+                        return bus.index_rev
+                    a = agent.alembics.get(aid)
+                    return a["rev"] if a else -1
+
+                last = rev()  # before the headers: no change can slip between
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Accel-Buffering", "no")
+                self.end_headers()
+                self.wfile.write(b"retry: 3000\n: open\n\n")
+                self.wfile.flush()
+                end = time.time() + STREAM_SECONDS
+                while time.time() < end and not bus.closed:
+                    changed = bus.wait(lambda last=last: rev() != last, KEEPALIVE)
+                    if bus.closed:
+                        break
+                    if (
+                        aid is not None
+                        and agent.role(aid, key, admin=admin) is None
+                    ):
+                        break  # it went private, or away
+                    if changed:
+                        now = rev()
+                        data = {"rev": now}
+                        if aid is not None:
+                            data["kinds"] = bus.kinds_since(aid, last)
+                        last = now
+                        self.wfile.write(
+                            f"event: update\ndata: {json.dumps(data)}\n\n".encode()
+                        )
+                    else:
+                        self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+            except (
+                BrokenPipeError,
+                ConnectionResetError,
+                TimeoutError,
+                OSError,
+            ):
+                pass
+            finally:
+                bus.streams.release()
+            self.close_connection = True
+            return None
 
         # -- POST --
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
             if path == "/webhook/agentmail":
                 return self._webhook()
-            if not app.cfg.admin_token:
-                return self._send(403, "page actions are off", "text/plain")
             if not self._same_origin():
                 return self._send(
                     403, "cross-origin POST refused", "text/plain"
@@ -201,7 +432,117 @@ def make_handler(app):
             form = self._form()
             if form is None:
                 return self._send(413, "too large", "text/plain")
-            secure = "; Secure" if self._secure() else ""
+            if path == "/new":
+                return self._new(form)
+            if path in ("/login", "/logout") or path.startswith("/admin/"):
+                return self._admin(path, form)
+            m = re.match(r"^/a/([^/]+)/([a-z-]+)$", path)
+            if (
+                not m
+                or not valid_id(m.group(1))
+                or m.group(1) not in agent.alembics
+            ):
+                return self._not_found()
+            return self._action(m.group(1), m.group(2), form)
+
+        def _new(self, form):
+            if form.get("website"):  # the honeypot: a bot filled it
+                return self._redirect("/")
+            idea = (form.get("idea") or "").strip()
+            if not idea:
+                return self._send(
+                    400, "write an idea or a goal first", "text/plain"
+                )
+            if len(idea) > 2000:
+                return self._send(
+                    400, "the idea is longer than 2000 characters", "text/plain"
+                )
+            links = mailmod.extract_links(
+                form.get("links", "") + "\n" + idea, app.cfg.max_links
+            )
+            ok, why = agent.page_create_ok(self._client_ip())
+            if not ok:
+                msg = (
+                    "Today's limit of new Alembics on this Sprite is reached. Try again tomorrow (UTC)."
+                    if why == "day"
+                    else "You have started today's share of Alembics. Try again tomorrow (UTC)."
+                )
+                return self._html(
+                    429, page.render_message("Over today's limit", msg)
+                )
+            vis = "public" if form.get("visibility") == "public" else "private"
+            try:
+                aid, okey, _ = agent.create(
+                    idea, links, visibility=vis, via="page"
+                )
+            except ValueError as e:
+                return self._send(400, str(e)[:200], "text/plain")
+            cookie = f"pa_{aid}={okey}; Path=/a; HttpOnly; SameSite=Lax; Max-Age=31536000{self._secure()}"
+            return self._redirect(f"/a/{aid}", {"Set-Cookie": cookie})
+
+        def _action(self, aid, action, form):
+            role = self._role(aid)
+            if role is None:
+                return self._not_found()
+            owner_only = {
+                "answer",
+                "settings",
+                "restore",
+                "contributor-key",
+                "retry",
+            }
+            adders = {"source", "detail"}
+            if action in owner_only and role != "owner":
+                return self._send(
+                    403, "only the owner can do that", "text/plain"
+                )
+            if action in adders and role not in ("owner", "contributor"):
+                return self._send(
+                    403, "a contributor link is needed to add", "text/plain"
+                )
+            by = form.get("by") or ("owner" if role == "owner" else "anonymous")
+            try:
+                if action == "answer":
+                    agent.answer(
+                        aid,
+                        form.get("qid", ""),
+                        letter=form.get("letter") or None,
+                        text=form.get("text"),
+                    )
+                elif action == "source":
+                    agent.add_source(aid, form.get("url", ""), by)
+                elif action == "detail":
+                    agent.add_detail(aid, form.get("text", ""), by)
+                elif action == "settings":
+                    if form.get("visibility"):
+                        agent.set_visibility(aid, form["visibility"])
+                    if form.get("locked"):
+                        agent.set_locked(aid, form["locked"] == "1")
+                elif action == "restore":
+                    agent.restore(aid, int(form.get("n", "-1")))
+                elif action == "retry":
+                    agent.retry(aid)
+                elif action == "contributor-key":
+                    ck = agent.rotate_contributor(aid)
+                    return self._html(200, page.render_new_key(agent, aid, ck))
+                else:
+                    return self._not_found()
+            except PermissionError as e:
+                return self._send(409, str(e)[:200], "text/plain")
+            except KeyError:
+                return self._send(404, "no such version", "text/plain")
+            except ValueError as e:
+                return self._send(400, str(e)[:200], "text/plain")
+            except (GatewayError, CheckpointError, OSError) as e:
+                return self._send(
+                    502, f"action failed: {type(e).__name__}", "text/plain"
+                )
+            return self._done(aid)
+
+        def _admin(self, path, form):
+            if not app.cfg.admin_token:
+                return self._send(403, "owner actions are off", "text/plain")
+            secure = self._secure()
             if path == "/login":
                 if hmac.compare_digest(
                     form.get("token", ""), app.cfg.admin_token
@@ -209,7 +550,7 @@ def make_handler(app):
                     return self._redirect(
                         "/",
                         {
-                            "Set-Cookie": f"{COOKIE}={app.cookie_value()}; HttpOnly; SameSite=Strict; Path=/{secure}"
+                            "Set-Cookie": f"{ADMIN_COOKIE}={app.cookie_value()}; HttpOnly; SameSite=Strict; Path=/{secure}"
                         },
                     )
                 return self._send(403, "wrong token", "text/plain")
@@ -217,45 +558,34 @@ def make_handler(app):
                 return self._redirect(
                     "/",
                     {
-                        "Set-Cookie": f"{COOKIE}=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/{secure}"
+                        "Set-Cookie": f"{ADMIN_COOKIE}=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/{secure}"
                     },
                 )
-            if path != "/action":
-                return self._send(404, "not found", "text/plain")
             if not app.is_admin(self.headers):
-                return self._send(403, "log in first", "text/plain")
-            action = form.get("action", "")
+                return self._send(
+                    403, "the Sprite owner token is needed", "text/plain"
+                )
             try:
-                if action == "approve":
-                    app.agent.approve(form.get("id", ""))
-                elif action == "decline":
-                    app.agent.decline(form.get("id", ""))
-                elif action == "edit":
-                    app.agent.edit(form.get("id", ""), form.get("text", ""))
-                elif action == "restore":
-                    app.agent.request_restore(form.get("checkpoint_id", ""))
-                elif action == "retry":
-                    app.agent.retry()
-                elif action == "poll":
+                if path == "/admin/poll":
                     app._poll_safe()
+                elif path == "/admin/restore":
+                    agent.restore_sprite(form.get("checkpoint_id", ""))
                 else:
-                    return self._send(400, "unknown action", "text/plain")
+                    return self._not_found()
             except KeyError:
-                return self._send(404, "no such pending item", "text/plain")
-            except (
-                GatewayError,
-                mailmod.RelayRefused,
-                OSError,
-                ValueError,
-            ) as e:
+                return self._send(404, "no such checkpoint", "text/plain")
+            except (GatewayError, CheckpointError, OSError, ValueError) as e:
                 return self._send(
                     502, f"action failed: {str(e)[:200]}", "text/plain"
                 )
             return self._redirect("/")
 
         def _webhook(self):
-            n = int(self.headers.get("Content-Length") or 0)
-            if n > 2_000_000:
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return self._send(400, "bad length", "text/plain")
+            if n > 2_000_000 or n < 0:
                 return self._send(413, "too large", "text/plain")
             body = self.rfile.read(n)
             secret = app.cfg.agentmail_webhook_secret
@@ -276,21 +606,23 @@ def make_handler(app):
                 ev.get("message"), dict
             ):
                 threading.Thread(
-                    target=app.agent.handle, args=(ev["message"],), daemon=True
+                    target=agent.handle, args=(ev["message"],), daemon=True
                 ).start()
             return self._send(204, b"", "text/plain")
 
     return Handler
 
 
-def serve(agent, cfg, host="0.0.0.0", port=None, poll=True):
+def serve(agent, cfg, host="0.0.0.0", port=None, poll=True, background=True):
     app = App(agent, cfg)
     httpd = ThreadingHTTPServer(
         (host, port if port is not None else cfg.port), make_handler(app)
     )
     httpd.daemon_threads = True
+    if background:
+        agent.start_workers()
     if poll and cfg.poll_seconds > 0:
         threading.Thread(target=app.poll_forever, daemon=True).start()
     # Resume any step saved before a restart or a restore.
-    threading.Thread(target=agent.run_pending, daemon=True).start()
+    threading.Thread(target=agent.resume_all, daemon=True).start()
     return app, httpd

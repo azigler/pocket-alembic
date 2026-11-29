@@ -57,6 +57,7 @@ class FakeWorld:
         self.fail = set()  # providers that answer 503
         self.questions = list(DEMO_QUESTIONS)
         self.calls = []
+        self.prompts = []
         self._ids = count(1)
         self.lock = threading.Lock()
 
@@ -138,6 +139,13 @@ def fake_model_reply(world, prompt):
         ]
         for a in answers:
             steps.insert(-1, f"Apply the decision: {a.strip().rstrip(".")}.")
+        # Echo the extra sources and contributor notes, so tests can see
+        # what fed this version.
+        for n, url in re.findall(r"^\[S(\d+)\] (\S+)", prompt, re.M):
+            if int(n) > 2:
+                steps.insert(-1, f"Read [S{n}] {url} too.")
+        for who, note in re.findall(r"^- from ([^:]+): (.+)$", prompt, re.M):
+            steps.insert(-1, f"Note from {who}: {note}")
         lines += [f"{i}. {s}" for i, s in enumerate(steps, 1)]
         lines += [
             "",
@@ -145,12 +153,6 @@ def fake_model_reply(world, prompt):
             "- None yet." if answers else "- Budget, audience and deadline.",
         ]
         return "\n".join(lines)
-    if task == "final":
-        page = re.search(r"PAGE LINK LINE:\n(.*)", prompt)
-        return (
-            "Your answers narrowed the plan to a same-day build.\n\n(plan follows)\n\n"
-            + (page.group(1) if page else "")
-        )
     return "ok"
 
 
@@ -213,7 +215,11 @@ class _Handler(BaseHTTPRequestHandler):
                         "data": {
                             "rawHtml": html,
                             "markdown": md,
-                            "metadata": {"statusCode": 200, "sourceURL": url},
+                            "metadata": {
+                                "statusCode": 200,
+                                "sourceURL": url,
+                                "title": f"Captured page for {url}",
+                            },
                         },
                     },
                 )
@@ -231,6 +237,7 @@ class _Handler(BaseHTTPRequestHandler):
                 )
             if rest == "/v1/chat/completions":
                 prompt = body["messages"][0]["content"]
+                w.prompts.append(prompt)
                 return self._send(
                     200,
                     {

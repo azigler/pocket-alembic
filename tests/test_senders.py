@@ -36,23 +36,10 @@ class DomainEntries(unittest.TestCase):
 class DomainSenders(AgentCase):
     env_over: ClassVar[dict] = {"ALEMBIC_ALLOWLIST": ALLOWED + ",@example.net"}
 
-    def test_domain_sender_starts_a_goal_and_only_it_is_mailed(self):
+    def test_domain_sender_creates_an_alembic_and_only_it_is_mailed(self):
         self.send_goal(sender=DOMAIN_SENDER)
-        self.assertEqual(self.agent.state["goal"]["status"], "interviewing")
+        self.assertEqual(len(self.agent.alembics), 1)
         self.assertEqual([s["to"] for s in self.world.sent], [[DOMAIN_SENDER]])
-
-    def test_another_allowed_sender_cannot_answer_the_question(self):
-        self.send_goal(sender=DOMAIN_SENDER)
-        q = self.world.last_sent()
-        self.world.deliver(
-            OTHER_DOMAIN_SENDER,
-            "Re: " + q["subject"],
-            "B",
-            in_reply_to=q["message_id"],
-        )
-        self.agent.poll()
-        self.assertIsNone(self.agent.current_question().get("answer"))
-        self.assertEqual(len(self.world.sent), 1)
 
 
 class GoalCaps(AgentCase):
@@ -68,26 +55,29 @@ class GoalCaps(AgentCase):
         self.world.deliver(ALLOWED, "Goal three", "Plan three.")
         self.world.deliver(ALLOWED, "Goal four", "Plan four.")
         self.agent.poll()
-        self.assertEqual(len(self.agent.state["queue"]), 1)
-        self.assertEqual(self.agent.state["capped"], 2)
+        self.assertEqual(len(self.agent.alembics), 2)
+        self.assertEqual(self.agent.g["capped"], 2)
         subjects = [s["subject"] for s in self.world.sent]
-        # Q1, one in-line reply, ONE over-the-limit reply (not two).
+        # Two creation replies, ONE over-the-limit reply (not two).
         self.assertEqual(len(subjects), 3)
         self.assertEqual(sum("limit" in s for s in subjects), 1)
         self.assertTrue(all(s["to"] == [ALLOWED] for s in self.world.sent))
 
-    def test_daily_total_cap_spans_senders(self):
+    def test_daily_total_cap_spans_senders_and_the_page(self):
         self.send_goal()
-        self.world.deliver(ALLOWED, "Goal two", "Plan two.")
-        self.world.deliver(DOMAIN_SENDER, "Goal three", "Plan three.")
+        self.world.deliver(DOMAIN_SENDER, "Goal two", "Plan two.")
+        self.agent.poll()
+        self.assertTrue(self.agent.page_create_ok("2001:db8::7")[0])
+        self.create(links=[])
+        self.assertEqual(self.agent.page_create_ok("2001:db8::8"), (False, "day"))
         self.world.deliver(OTHER_DOMAIN_SENDER, "Goal four", "Plan four.")
         self.agent.poll()
-        self.assertEqual(len(self.agent.state["queue"]), 2)
-        self.assertEqual(self.agent.state["capped"], 1)
+        self.assertEqual(len(self.agent.alembics), 3)
+        self.assertEqual(self.agent.g["capped"], 1)
 
     def test_no_address_is_stored_in_the_cap_counts(self):
         self.send_goal()
-        counts = self.agent.state["goal_counts"]
+        counts = self.agent.g["goal_counts"]
         self.assertNotIn(ALLOWED, str(counts))
         self.assertEqual(counts["total"], 1)
 
@@ -95,12 +85,12 @@ class GoalCaps(AgentCase):
 class OpenIntake(AgentCase):
     env_over: ClassVar[dict] = {"ALEMBIC_ALLOWLIST": "*"}
 
-    def test_anyone_authenticated_can_start_a_goal(self):
+    def test_anyone_authenticated_can_start_an_alembic(self):
         self.send_goal(sender="someone@example.net")
-        self.assertEqual(self.agent.state["goal"]["status"], "interviewing")
+        self.assertEqual(len(self.agent.alembics), 1)
         self.assertEqual(self.world.sent[-1]["to"], ["someone@example.net"])
 
-    def test_forged_from_gets_no_goal_and_no_mail(self):
+    def test_forged_from_gets_no_alembic_and_no_mail(self):
         for auth in [
             {},
             {"dmarc": "fail"},
@@ -109,9 +99,9 @@ class OpenIntake(AgentCase):
         ]:
             self.world.deliver("victim@example.org", "Goal", "Go.", auth=auth)
         self.agent.poll()
-        self.assertIsNone(self.agent.state["goal"])
+        self.assertEqual(self.agent.alembics, {})
         self.assertEqual(self.world.sent, [])
-        self.assertEqual(self.agent.state["refused"], 4)
+        self.assertEqual(self.agent.g["refused"], 4)
 
     def test_aligned_dkim_pass_is_enough(self):
         self.world.deliver(
@@ -121,7 +111,7 @@ class OpenIntake(AgentCase):
             auth={"dkim": "pass", "dkim_domain": "example.org", "dmarc": "none"},
         )
         self.agent.poll()
-        self.assertIsNotNone(self.agent.state["goal"])
+        self.assertEqual(len(self.agent.alembics), 1)
 
 
 class KillSwitch(AgentCase):
@@ -131,11 +121,11 @@ class KillSwitch(AgentCase):
         from pocket_alembic import page
 
         self.assertEqual(self.send_goal(), 0)
-        self.assertIsNone(self.agent.state["goal"])
+        self.assertEqual(self.agent.alembics, {})
         self.assertEqual(self.world.sent, [])
         msgs = [p for m, p in self.world.calls if "/messages" in p]
         self.assertEqual(msgs, [])
-        html = page.render(self.agent, [], admin=False, actions_enabled=False)
+        html = page.render_index(self.agent, [], admin=False, actions_enabled=False)
         self.assertIn("Intake is off", html)
 
 

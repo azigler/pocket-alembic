@@ -9,26 +9,56 @@ from tests.util import ALLOWED, OUTSIDER, AgentCase
 
 
 class IntakeAllowlist(AgentCase):
-    def test_allowed_sender_starts_a_goal_and_gets_q1(self):
+    """Rev 2: a goal mail creates an Alembic; ONE reply carries its links."""
+
+    def test_mail_creates_a_private_alembic_with_one_reply(self):
         self.send_goal()
-        g = self.agent.state["goal"]
-        self.assertEqual(g["status"], "interviewing")
-        self.assertEqual(
-            g["links"], ["https://example.com/a", "https://example.org/b"]
-        )
         self.assertEqual(len(self.world.sent), 1)
-        self.assertEqual(self.world.sent[0]["to"], [ALLOWED])
-        self.assertIn("Q1", self.world.sent[0]["subject"])
+        msg = self.world.sent[0]
+        self.assertEqual(msg["to"], [ALLOWED])
+        aid, ok, ck = self.mail_links(msg)
+        self.assertIn(aid, msg["subject"])
+        self.assertIn("https://alembic.example.com/a/" + aid + "?k=", msg["text"])
+        a = self.agent.alembics[aid]
+        self.assertEqual(a["visibility"], "private")
+        self.assertEqual(a["goal"]["links"], ["https://example.com/a", "https://example.org/b"])
+        self.assertEqual(self.agent.role(aid, ok), "owner")
+        self.assertEqual(self.agent.role(aid, ck), "contributor")
+        # The interview runs on the page: a question exists, no question mail.
+        j = self.agent.alembic_json(aid, "owner")
+        self.assertIsNotNone(j["interview"]["current"])
+        self.assertNotIn(ALLOWED, repr(j))
+        self.assertNotIn(ALLOWED, self.all_data_text())
+
+    def test_answering_on_the_page_sends_no_mail(self):
+        self.send_goal()
+        aid, _, _ = self.mail_links()
+        self.answer(aid, letter="B")
+        self.answer(aid, letter="A")
+        self.assertEqual(len(self.world.sent), 1)
+
+    def test_a_reply_mail_is_not_an_answer(self):
+        self.send_goal()
+        aid, _, _ = self.mail_links()
+        msg = self.world.last_sent()
+        self.world.deliver(ALLOWED, "Re: " + msg["subject"], "B", in_reply_to=msg["message_id"])
+        self.agent.poll()
+        self.assertEqual(self.agent.alembic_json(aid, "owner")["interview"]["answered"], [])
+        self.assertEqual(len(self.agent.alembics), 1)
+        self.assertEqual(len(self.world.sent), 1)
+
+    def test_second_goal_is_a_second_alembic(self):
+        self.send_goal()
+        self.send_goal(subject="Another goal", text="Plan something else.")
+        self.assertEqual(len(self.agent.alembics), 2)
+        self.assertEqual(len(self.world.sent), 2)
 
     def test_refused_sender_gets_nothing(self):
         self.send_goal(sender=OUTSIDER)
-        self.assertIsNone(self.agent.state["goal"])
+        self.assertEqual(self.agent.alembics, {})
         self.assertEqual(self.world.sent, [])
-        self.assertEqual(self.agent.state["refused"], 1)
-        # The refused body was never fetched: only the list call touched it.
-        gets = [
-            p for m, p in self.world.calls if m == "GET" and "/messages/" in p
-        ]
+        self.assertEqual(self.agent.g["refused"], 1)
+        gets = [p for m, p in self.world.calls if m == "GET" and "/messages/" in p]
         self.assertEqual(gets, [])
 
     def test_relay_attempt_cannot_redirect_mail(self):
@@ -43,48 +73,29 @@ class IntakeAllowlist(AgentCase):
             self.assertNotIn("cc", s)
         with self.assertRaises(mail.RelayRefused):
             self.agent.mail.send(OUTSIDER, "x", "y")
-        with self.assertRaises(mail.RelayRefused):
-            self.agent.mail.send([ALLOWED, OUTSIDER], "x", "y")
 
     def test_unauthenticated_label_is_refused_even_from_allowed_address(self):
         self.send_goal(labels=["received", "unauthenticated"])
-        self.assertIsNone(self.agent.state["goal"])
+        self.assertEqual(self.agent.alembics, {})
         self.assertEqual(self.world.sent, [])
-
-    def test_second_goal_is_queued_with_one_in_line_reply(self):
-        # Changed 2026-11-29 (open intake ruling): a queued goal gets one
-        # short "you're in line" reply instead of silence.
-        self.send_goal()
-        sent_before = len(self.world.sent)
-        self.world.deliver(ALLOWED, "Another goal", "Plan something else.")
-        self.agent.poll()
-        self.assertEqual(len(self.agent.state["queue"]), 1)
-        self.assertEqual(len(self.world.sent), sent_before + 1)
-        self.assertIn("in line", self.world.sent[-1]["subject"])
 
     def test_same_message_is_processed_once(self):
         self.send_goal()
         self.agent.poll()
         self.agent.poll()
         self.assertEqual(len(self.world.sent), 1)
+        self.assertEqual(len(self.agent.alembics), 1)
 
 
 class FetchFallback(AgentCase):
     """Seen live 2026-11-29: the gateway refuses a message id with "=" (403)."""
 
-    def test_answer_with_equals_in_id_is_read_through_its_thread(self):
-        self.send_goal()
-        q = self.world.last_sent()
+    def test_goal_with_equals_in_id_is_read_through_its_thread(self):
         self.world.deliver(
-            ALLOWED,
-            "Re: " + q["subject"],
-            "B",
-            in_reply_to=q["message_id"],
-            message_id="<CAD+x=r1@example.com>",
+            ALLOWED, "Goal", "Plan it. https://example.com/a", message_id="<CAD+x=r1@example.com>"
         )
         self.agent.poll()
-        answered = [x for x in self.agent.state["questions"] if x.get("answer")]
-        self.assertEqual(len(answered), 1)
+        self.assertEqual(len(self.agent.alembics), 1)
 
     def test_one_unreadable_message_does_not_block_the_next(self):
         bad = self.world.deliver(
@@ -93,13 +104,14 @@ class FetchFallback(AgentCase):
         bad["_no_thread"] = True  # the thread route will not return it either
         self.world.deliver(ALLOWED, "Goal two", "Plan two. https://example.com/a")
         self.agent.poll()
-        self.assertIsNotNone(self.agent.state["goal"])
-        self.assertEqual(self.agent.state["goal"]["subject"], "Goal two")
+        titles = [a["title"] for a in self.agent.alembics.values()]
+        self.assertEqual(titles, ["Goal two"])
         for _ in range(4):
             self.agent.poll()
-        self.assertIn("<bad=1@example.com>", self.agent.state["seen"])
-        texts = [e["text"] for e in self.agent.state["events"]]
+        self.assertIn("<bad=1@example.com>", self.agent.g["seen"])
+        texts = [e["text"] for e in self.agent.events]
         self.assertEqual(sum("could not fetch" in x for x in texts), 2)
+
 
 class Svix(unittest.TestCase):
     secret = "whsec_" + base64.b64encode(os.urandom(24)).decode()

@@ -59,46 +59,37 @@ class Capture:
         return data.get("data") or {}
 
 
-def capture_all(capture, urls, sources_dir):
-    """Capture each URL raw. Returns the index list (also written to sources.json)."""
+def capture_one(capture, url, n, sources_dir):
+    """Capture one URL raw as sources/<n>-<slug>.html (+ .md). Returns the
+    fields to record. A failed capture is recorded as failed, never faked."""
     os.makedirs(sources_dir, exist_ok=True)
-    index = []
-    for n, url in enumerate(urls, start=1):
-        slug = slugify(url)
-        stem = f"{n}-{slug}"
-        entry = {
-            "n": n,
-            "url": url,
-            "fetched_at": utc_now(),
-            "via": "firecrawl",
-        }
-        try:
-            d = capture.scrape(url)
-            html = (d.get("rawHtml") or "").encode("utf-8")
-            md = (d.get("markdown") or "").encode("utf-8")
-            meta = d.get("metadata") or {}
-            with open(os.path.join(sources_dir, stem + ".html"), "wb") as f:
-                f.write(html)
-            with open(os.path.join(sources_dir, stem + ".md"), "wb") as f:
-                f.write(md)
-            entry.update(
-                {
-                    "status": meta.get("statusCode", "ok"),
-                    "bytes": len(html),
-                    "md_bytes": len(md),
-                    "html": stem + ".html",
-                    "md": stem + ".md",
-                }
-            )
-        except GatewayError as e:
-            entry.update(
-                {
-                    "status": f"error {e.status}",
-                    "bytes": 0,
-                    "error": str(e)[:300],
-                }
-            )
-        index.append(entry)
-    with open(os.path.join(sources_dir, "sources.json"), "w") as f:
-        json.dump(index, f, indent=2)
-    return index
+    stem = f"{n}-{slugify(url)}"
+    entry = {"fetched_at": utc_now(), "via": "firecrawl"}
+    try:
+        d = capture.scrape(url)
+        html = (d.get("rawHtml") or "").encode("utf-8")
+        md = (d.get("markdown") or "").encode("utf-8")
+        meta = d.get("metadata") or {}
+        with open(os.path.join(sources_dir, stem + ".html"), "wb") as f:
+            f.write(html)
+        with open(os.path.join(sources_dir, stem + ".md"), "wb") as f:
+            f.write(md)
+        entry.update(
+            {
+                "status": meta.get("statusCode", "ok"),
+                "title": str(meta.get("title") or "")[:200],
+                "bytes": len(html),
+                "md_bytes": len(md),
+                "html": stem + ".html",
+                "md": stem + ".md",
+            }
+        )
+    except GatewayError as e:
+        entry.update(
+            {
+                "status": f"error {e.status}",
+                "bytes": 0,
+                "error": f"HTTP {e.status}",
+            }
+        )
+    return entry

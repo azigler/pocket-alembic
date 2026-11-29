@@ -72,7 +72,8 @@ class Config:
     max_questions: int = 3
     max_links: int = 5
 
-    # Page: the POST actions need this token (a login sets a cookie).
+    # The Sprite owner's token: acts as owner on every Alembic, and keys
+    # the stored key digests (changing it retires every Alembic key).
     admin_token: str = ""
 
     # Checkpoints: "sprite" (the in-Sprite management socket) or "fake".
@@ -82,13 +83,23 @@ class Config:
     # Intake polling, in seconds (0 = off).
     poll_seconds: int = 30
 
-    # Spend caps on new goals (started or queued), per UTC day. A message
-    # over a cap is dropped with no reply and counted on the page.
+    # Spend caps on new Alembics, per UTC day. The total is shared by mail
+    # and the page form. Over a cap, a sender gets one polite reply a day.
     goals_per_sender_day: int = 3
     goals_per_day: int = 50
+    # New Alembics from the page form, per client IP per UTC day (best
+    # effort: the X-Forwarded-For first hop, else the peer address).
+    page_goals_per_ip_day: int = 3
+
+    # Per-Alembic limits on what contributors may add.
+    max_sources: int = 12
+    max_details: int = 50
+
+    # Open Server-Sent Event streams at once (each holds one thread).
+    max_streams: int = 40
 
     # Kill switch: ALEMBIC_INTAKE=off stops reading mail at once (no new
-    # goals, no answers, no replies). Anything else means on.
+    # Alembics by mail, no replies). Anything else means on.
     intake_on: bool = True
 
     @classmethod
@@ -122,5 +133,9 @@ class Config:
             poll_seconds=_int(e.get("ALEMBIC_POLL_SECONDS"), 30),
             goals_per_sender_day=_int(e.get("ALEMBIC_GOALS_PER_SENDER_DAY"), 3),
             goals_per_day=_int(e.get("ALEMBIC_GOALS_PER_DAY"), 50),
+            page_goals_per_ip_day=_int(e.get("ALEMBIC_PAGE_GOALS_PER_IP_DAY"), 3),
+            max_sources=_int(e.get("ALEMBIC_MAX_SOURCES"), 12),
+            max_details=_int(e.get("ALEMBIC_MAX_DETAILS"), 50),
+            max_streams=_int(e.get("ALEMBIC_MAX_STREAMS"), 40),
             intake_on=e.get("ALEMBIC_INTAKE", "on").strip().lower() != "off",
         )

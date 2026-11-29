@@ -1,12 +1,16 @@
-"""Local demo: the whole flow against the fake gateway, no Sprite needed.
+"""Local demo: several Alembics against the fake gateway, no Sprite needed.
 
-  python3 -m pocket_alembic.demo            # steps run 4 s apart
+  python3 -m pocket_alembic.demo            # steps run 3 s apart
   python3 -m pocket_alembic.demo --pause    # press Enter between steps (filming)
   python3 -m pocket_alembic.demo --fail openrouter   # show a failing connector
 
-Then open http://127.0.0.1:8765/ (admin token: demo). Ctrl-C stops it.
-Checkpoints are the fake backend: it copies the data dir, so "Restore"
-really rewinds the page.
+Then open http://127.0.0.1:8765/ (Sprite owner token: demo). The terminal
+prints each Alembic's owner and contributor links, so you can open them
+as the owner, as a contributor, or (public ones) as a viewer. Watch the
+pages update live while the steps run. Ctrl-C stops it.
+
+Checkpoints are the fake backend: it copies the data dir, so a restore
+really rewinds.
 """
 
 import argparse
@@ -36,12 +40,12 @@ def main():
     ap.add_argument(
         "--pause", action="store_true", help="wait for Enter between steps"
     )
-    ap.add_argument("--delay", type=float, default=4.0)
+    ap.add_argument("--delay", type=float, default=3.0)
     ap.add_argument(
         "--answers",
         type=int,
         default=2,
-        help="how many questions to answer (0-3)",
+        help="answers for the garden Alembic (0-3)",
     )
     ap.add_argument(
         "--fail",
@@ -58,7 +62,7 @@ def main():
     world = FakeWorld()
     world.fail.update(args.fail)
     gw = FakeGateway(world).start()
-    url = f"http://127.0.0.1:{args.port}/"
+    url = f"http://127.0.0.1:{args.port}"
     cfg = Config.from_env(
         {
             "ALEMBIC_DATA_DIR": data,
@@ -71,12 +75,20 @@ def main():
             "ALEMBIC_ADMIN_TOKEN": "demo",
             "ALEMBIC_CHECKPOINTS": "fake",
             "ALEMBIC_POLL_SECONDS": "0",
+            "ALEMBIC_PAGE_GOALS_PER_IP_DAY": "50",
         }
     )
     agent = build(cfg, page_url=url)
-    _, httpd = serve(agent, cfg, host="127.0.0.1", port=args.port, poll=False)
+    _, httpd = serve(
+        agent,
+        cfg,
+        host="127.0.0.1",
+        port=args.port,
+        poll=False,
+        background=False,
+    )
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    print(f"page: {url}   (admin token: demo)")
+    print(f"index: {url}/   (Sprite owner token: demo)")
 
     def step(label):
         if args.pause:
@@ -85,43 +97,61 @@ def main():
             time.sleep(args.delay)
             print(f"\n-> {label}")
 
-    shown = [0]
+    def show(aid, ok, ck, vis):
+        print(f"   {aid} ({vis})")
+        print(f"   owner:       {agent.link(aid, ok)}")
+        print(f"   contributor: {agent.link(aid, ck)}")
 
-    def show_last_mail():
-        for m in world.sent[shown[0] :]:
-            print(f"   agent mailed: {m['subject']}")
-        if len(world.sent) == shown[0]:
-            print("   no mail sent: the final plan waits for Approve on the page")
-        shown[0] = len(world.sent)
+    print("\n-> a public Alembic, started on the page")
+    garden, gok, gck = agent.create(
+        "Plan a small community garden on an empty lot.",
+        ["https://example.com/garden-guide", "https://example.org/soil-test"],
+        visibility="public",
+    )
+    show(garden, gok, gck, "public")
 
-    step("a goal arrives by mail (2 links)")
+    print("\n-> a second public Alembic, one source")
+    trip, tok, tck = agent.create(
+        "A two-day bike trip along the coast, camping one night.",
+        ["https://example.net/coast-route"],
+        visibility="public",
+    )
+    show(trip, tok, tck, "public")
+
+    step("a goal arrives by mail (private; the one reply carries its links)")
     world.deliver(
         OWNER,
         "Goal: a personal agent for Hacksgiving",
         "Help me plan a small personal agent on a Fly Sprite.\n"
-        "Read https://fly.io/hacksgiving and https://docs.fly.io/sprites/concepts/checkpoints.md first.",
+        "Read https://example.com/hacksgiving and https://example.com/sprites-checkpoints first.",
     )
     agent.poll()
-    show_last_mail()
+    m = world.last_sent()
+    print(f"   agent mailed: {m['subject']}")
+    for line in m["text"].splitlines():
+        if "/a/" in line:
+            print(f"   {line}")
 
-    picks = ["B", "Only me for now, maybe share the page later.", "A"]
+    picks = ["B", "A", "A"]
     for i in range(min(args.answers, 3)):
-        step(f"reply to Q{i + 1}: {picks[i]!r}")
-        q = world.last_sent()
-        world.deliver(
-            OWNER, "Re: " + q["subject"], picks[i], in_reply_to=q["message_id"]
-        )
-        agent.poll()
-        show_last_mail()
+        step(f"the owner answers garden Q{i + 1} on the page: {picks[i]}")
+        cur = agent.alembic_json(garden, "owner")["interview"]["current"]
+        if cur:
+            agent.answer(garden, cur["qid"], letter=picks[i])
 
+    step("a contributor adds a source and a note to the garden")
+    agent.add_source(garden, "https://example.net/compost-basics", by="Sam")
+    agent.add_detail(garden, "The lot gets full sun until 3 pm.", by="Kim")
+
+    print("\nDone. Open the links above; the pages update live.")
     print(
-        "\nDone. On the page: the versions table has a Restore button per checkpoint"
+        "Log in on the index with 'demo' to act as owner everywhere. Ctrl-C to stop."
     )
-    print("(log in with 'demo'; a restore waits for Approve). Ctrl-C to stop.")
     try:
         while True:
             time.sleep(3600)
     except KeyboardInterrupt:
+        agent.bus.close()
         httpd.shutdown()
         gw.stop()
 

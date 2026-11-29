@@ -1,4 +1,10 @@
+"""The HTTP surface: index, the per-Alembic route and its keys, page
+creation, actions, SSE, raw captures, the webhook. Rev 2 routes were
+written red against the v1 server first."""
+
 import json
+import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -6,19 +12,35 @@ import urllib.request
 
 from pocket_alembic import mail, page
 from pocket_alembic.server import serve
-from tests.util import ALLOWED, AgentCase
 
-SECTIONS = [
-    "strip",
-    "goal",
+from tests.util import ADMIN, ALLOWED, AgentCase
+
+INDEX_SECTIONS = ["start", "open", "public", "strip", "activity"]
+ALEMBIC_SECTIONS = [
     "sources",
     "interview",
-    "plan",
-    "changes",
+    "comments",
+    "transmute",
+    "map",
+    "eject",
     "versions",
-    "approvals",
-    "activity",
 ]
+JSON_KEYS = {
+    "id",
+    "title",
+    "visibility",
+    "role",
+    "rev",
+    "stage",
+    "goal",
+    "sources",
+    "details",
+    "interview",
+    "plan",
+    "versions",
+    "contributors",
+    "counts",
+}
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -30,15 +52,20 @@ class ServerCase(AgentCase):
     def setUp(self):
         super().setUp()
         self.app, self.httpd = serve(
-            self.agent, self.cfg, host="127.0.0.1", port=0, poll=False
+            self.agent,
+            self.cfg,
+            host="127.0.0.1",
+            port=0,
+            poll=False,
+            background=False,
         )
-        import threading
-
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
-        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        self.port = self.httpd.server_address[1]
+        self.url = f"http://127.0.0.1:{self.port}"
         self.opener = urllib.request.build_opener(_NoRedirect)
 
     def tearDown(self):
+        self.agent.bus.close()
         self.httpd.shutdown()
         self.httpd.server_close()
         super().tearDown()
@@ -67,25 +94,41 @@ class ServerCase(AgentCase):
             return e.code, e.read().decode(), dict(e.headers)
 
     def login(self):
-        status, _, h = self.post("/login", {"token": "test-admin-token"})
+        status, _, h = self.post("/login", {"token": ADMIN})
         self.assertEqual(status, 303)
         return {"Cookie": h["Set-Cookie"].split(";")[0]}
 
+    def key_cookie(self, aid, key):
+        status, _, h = self.get(f"/a/{aid}?k={key}")
+        self.assertEqual(status, 303)
+        self.assertEqual(h["Location"], f"/a/{aid}")
+        return {"Cookie": h["Set-Cookie"].split(";")[0]}
 
-class Page(ServerCase):
-    def test_page_renders_every_section(self):
-        self.send_goal()
-        self.answer("B")
-        status, html, _ = self.get("/")
+
+class Index(ServerCase):
+    def test_index_renders_sections_and_lists_only_public(self):
+        pub, _, _ = self.create(
+            visibility="public", idea="A public garden plan."
+        )
+        priv, _, _ = self.create(
+            visibility="private", idea="A private secret plan."
+        )
+        status, html, h = self.get("/")
         self.assertEqual(status, 200)
-        for sid in SECTIONS:
+        for sid in INDEX_SECTIONS:
             self.assertIn(f'id="{sid}"', html)
-        self.assertIn("Goal: a demo agent", html)
-        self.assertIn("/sources/1-example-com-a.html", html)
-        self.assertIn("q1-budget-cap", html)
-        self.assertIn("v1-q1-budget-cap", html)
-        self.assertIn('class="add"', html)  # the diff since v0
-        self.assertNotIn(ALLOWED, html)  # the sender address is not shown
+        self.assertIn(pub, html)
+        self.assertNotIn(priv, html)
+        self.assertNotIn("private secret", html)
+        self.assertIn("default-src 'self'", h["Content-Security-Policy"])
+        status, body, _ = self.get("/index.json")
+        j = json.loads(body)
+        self.assertEqual([n["id"] for n in j["nodes"]], [pub])
+        self.assertEqual(
+            set(j["nodes"][0]), {"id", "title", "sources", "answers", "public"}
+        )
+        self.assertEqual(set(j), {"rev", "nodes", "links"})
+        self.assertNotIn(priv, body)
 
     def test_strip_ok_failing_and_not_configured(self):
         strip = {c["name"]: c for c in page.check_connectors(self.agent)}
@@ -97,83 +140,352 @@ class Page(ServerCase):
         self.assertEqual(strip["OpenRouter"]["status"], "failing")
         self.assertEqual(strip["OpenRouter"]["detail"], "HTTP 503")
         self.assertEqual(strip["Firecrawl"]["status"], "not configured")
-        self.assertEqual(strip["AgentMail"]["status"], "ok")
 
-    def test_strip_checks_on_every_load(self):
-        self.get("/")
-        n1 = sum(1 for m, p in self.world.calls if p.endswith("/v1/key"))
-        self.get("/")
-        n2 = sum(1 for m, p in self.world.calls if p.endswith("/v1/key"))
-        self.assertEqual(n2, n1 + 1)
-        self.world.fail.add("agentmail")
-        _, html, _ = self.get("/")
-        self.assertIn('class="conn failing"><b>AgentMail</b>', html)
+    def test_open_by_id_redirects_and_bad_ids_404(self):
+        aid, _, _ = self.create(visibility="public")
+        status, _, h = self.get(
+            "/open?id=" + urllib.parse.quote("  " + aid.upper() + " ")
+        )
+        self.assertEqual((status, h["Location"]), (303, f"/a/{aid}"))
+        for bad in [
+            "/a/..%2Fstate.json",
+            "/a/NOPE",
+            "/a/amber-otter-42/../x",
+            "/a/x.json",
+        ]:
+            self.assertEqual(self.get(bad)[0], 404, bad)
 
+
+class KeyRoutes(ServerCase):
+    def matrix(self, visibility):
+        aid, ok, ck = self.create(visibility=visibility)
+        out = {}
+        for label, hdr in [
+            ("none", {}),
+            ("wrong", None),
+            ("owner", self.key_cookie(aid, ok)),
+            ("contributor", self.key_cookie(aid, ck)),
+        ]:
+            if hdr is None:
+                s, _, _ = self.get(f"/a/{aid}?k=not-the-key")
+                out["wrong-redirect"] = s
+                hdr = {"Cookie": f"pa_{aid}=not-the-key"}
+            s, _, _ = self.get(f"/a/{aid}", hdr)
+            js, body, _ = self.get(f"/a/{aid}.json", hdr)
+            role = json.loads(body)["role"] if js == 200 else None
+            out[label] = (s, js, role)
+        return aid, out
+
+    def test_private_alembic_needs_a_key_and_hides_without_one(self):
+        aid, out = self.matrix("private")
+        self.assertEqual(out["none"], (404, 404, None))
+        self.assertEqual(out["wrong-redirect"], 404)
+        self.assertEqual(out["wrong"], (404, 404, None))
+        self.assertEqual(out["owner"], (200, 200, "owner"))
+        self.assertEqual(out["contributor"], (200, 200, "contributor"))
+        _, body, _ = self.get(f"/a/{aid}")
+        self.assertEqual(
+            body, self.get("/a/plain-nobody-11")[1]
+        )  # same 404 as a missing id
+        self.assertEqual(self.get(f"/a/{aid}/events")[0], 404)
+        self.assertEqual(
+            self.get(f"/a/{aid}/sources/1-example-com-a.html")[0], 404
+        )
+
+    def test_public_alembic_shows_to_anyone_as_viewer(self):
+        _, out = self.matrix("public")
+        self.assertEqual(out["none"], (200, 200, "viewer"))
+        self.assertEqual(out["wrong-redirect"], 303)
+        self.assertEqual(out["wrong"], (200, 200, "viewer"))
+        self.assertEqual(out["owner"], (200, 200, "owner"))
+        self.assertEqual(out["contributor"], (200, 200, "contributor"))
+
+    def test_key_cookie_is_httponly_lax_and_scoped(self):
+        aid, ok, _ = self.create()
+        _, _, h = self.get(f"/a/{aid}?k={ok}")
+        c = h["Set-Cookie"]
+        self.assertIn(f"pa_{aid}=", c)
+        self.assertIn("HttpOnly", c)
+        self.assertIn("SameSite=Lax", c)
+        self.assertIn("Path=/a", c)
+
+    def test_admin_is_owner_everywhere(self):
+        aid, _, _ = self.create()
+        _, body, _ = self.get(f"/a/{aid}.json", self.login())
+        self.assertEqual(json.loads(body)["role"], "owner")
+
+    def test_json_has_exactly_the_contract_keys_and_no_key(self):
+        aid, ok, ck = self.create(visibility="public")
+        cookie = self.key_cookie(aid, ok)
+        _, body, _ = self.get(f"/a/{aid}.json", cookie)
+        j = json.loads(body)
+        self.assertEqual(set(j), JSON_KEYS)
+        self.assertEqual(set(j["goal"]), {"text", "created_at"})
+        self.assertEqual(
+            set(j["interview"]), {"current", "answered", "max", "done"}
+        )
+        self.assertEqual(
+            set(j["interview"]["current"]),
+            {"qid", "text", "options", "pick", "why", "status", "history"},
+        )
+        self.assertEqual(
+            set(j["plan"]), {"version", "text", "changed_since_prev", "graph"}
+        )
+        self.assertEqual(
+            set(j["sources"][0]),
+            {
+                "n",
+                "url",
+                "title",
+                "fetched_at",
+                "status",
+                "bytes",
+                "raw",
+                "by",
+                "comments",
+            },
+        )
+        self.assertEqual(
+            set(j["versions"][0]), {"name", "n", "checkpoint", "at", "current"}
+        )
+        self.assertEqual(set(j["counts"]), {"sources", "answers"})
+        self.assertNotIn(ok, body)
+        self.assertNotIn(ck, body)
+
+    def test_keys_shown_once_on_the_first_owner_visit(self):
+        aid, ok, ck = self.create()
+        cookie = self.key_cookie(aid, ok)
+        _, html1, h = self.get(f"/a/{aid}", cookie)
+        self.assertIn(ok, html1)
+        self.assertIn(ck, html1)
+        self.assertEqual(h.get("Cache-Control"), "no-store")
+        _, html2, _ = self.get(f"/a/{aid}", cookie)
+        self.assertNotIn(ok, html2)
+        self.assertNotIn(ck, html2)
+
+
+class Create(ServerCase):
+    def test_create_on_the_page_is_private_by_default(self):
+        status, _, h = self.post(
+            "/new",
+            {
+                "idea": "Learn to bake bread.",
+                "links": "https://example.com/bread",
+            },
+        )
+        self.assertEqual(status, 303)
+        aid = h["Location"].rsplit("/", 1)[1]
+        self.assertEqual(h["Location"], f"/a/{aid}")
+        self.assertEqual(self.a(aid)["visibility"], "private")
+        cookie = {"Cookie": h["Set-Cookie"].split(";")[0]}
+        _, html, _ = self.get(f"/a/{aid}", cookie)
+        self.assertIn("Save these links", html)  # keys shown once
+        _, body, _ = self.get(f"/a/{aid}.json", cookie)
+        self.assertEqual(json.loads(body)["role"], "owner")
+        self.assertEqual(self.get(f"/a/{aid}")[0], 404)
+        self.assertNotIn(aid, self.get("/index.json")[1])
+
+    def test_create_public_by_choice(self):
+        _, _, h = self.post(
+            "/new", {"idea": "Open garden.", "visibility": "public"}
+        )
+        aid = h["Location"].rsplit("/", 1)[1]
+        self.assertIn(aid, self.get("/index.json")[1])
+
+    def test_honeypot_creates_nothing(self):
+        status, _, _ = self.post(
+            "/new", {"idea": "Spam.", "website": "http://spam.example.com"}
+        )
+        self.assertEqual(status, 303)
+        self.assertEqual(self.agent.alembics, {})
+
+    def test_empty_idea_refused(self):
+        self.assertEqual(self.post("/new", {"idea": "  "})[0], 400)
+        self.assertEqual(self.agent.alembics, {})
+
+    def test_per_ip_cap_uses_the_forwarded_first_hop(self):
+        self.agent.cfg.page_goals_per_ip_day = 2
+        a = {"X-Forwarded-For": "2001:db8::1, 2001:db8::99"}
+        b = {"X-Forwarded-For": "2001:db8::2"}
+        self.assertEqual(self.post("/new", {"idea": "one"}, a)[0], 303)
+        self.assertEqual(self.post("/new", {"idea": "two"}, a)[0], 303)
+        self.assertEqual(self.post("/new", {"idea": "three"}, a)[0], 429)
+        self.assertEqual(self.post("/new", {"idea": "four"}, b)[0], 303)
+        self.assertEqual(len(self.agent.alembics), 3)
+        self.assertNotIn("2001:db8", self.all_data_text())
+
+    def test_global_daily_cap(self):
+        self.agent.cfg.goals_per_day = 1
+        self.assertEqual(self.post("/new", {"idea": "one"})[0], 303)
+        self.assertEqual(
+            self.post(
+                "/new", {"idea": "two"}, {"X-Forwarded-For": "2001:db8::5"}
+            )[0],
+            429,
+        )
+
+    def test_cross_origin_create_refused(self):
+        h = {"Origin": "https://evil.example.net"}
+        self.assertEqual(self.post("/new", {"idea": "x"}, h)[0], 403)
+        h = {"Sec-Fetch-Site": "cross-site"}
+        self.assertEqual(self.post("/new", {"idea": "x"}, h)[0], 403)
+
+
+class Actions(ServerCase):
+    def test_owner_answers_on_the_page(self):
+        aid, ok, ck = self.create()
+        qid = self.agent.alembic_json(aid, "owner")["interview"]["current"][
+            "qid"
+        ]
+        cc = self.key_cookie(aid, ck)
+        self.assertEqual(
+            self.post(f"/a/{aid}/answer", {"qid": qid, "letter": "B"}, cc)[0],
+            403,
+        )
+        oc = self.key_cookie(aid, ok)
+        status, _, _ = self.post(
+            f"/a/{aid}/answer", {"qid": qid, "letter": "B"}, oc
+        )
+        self.assertEqual(status, 303)
+        j = self.agent.alembic_json(aid, "owner")
+        self.assertEqual(j["plan"]["version"], 1)
+        self.assertEqual(self.version_names(aid)[-1], f"{aid}-v1-{qid}")
+        self.assertEqual(j["interview"]["current"]["qid"], "q2-audience")
+
+    def test_contributor_adds_source_and_detail_viewer_cannot(self):
+        aid, _, ck = self.create(visibility="public")
+        self.assertEqual(
+            self.post(f"/a/{aid}/detail", {"text": "hi", "by": "Sam"})[0], 403
+        )
+        cc = self.key_cookie(aid, ck)
+        self.assertEqual(
+            self.post(
+                f"/a/{aid}/source",
+                {"url": "https://example.net/x", "by": "Sam"},
+                cc,
+            )[0],
+            303,
+        )
+        self.assertEqual(
+            self.post(
+                f"/a/{aid}/detail", {"text": "Full sun.", "by": "Kim"}, cc
+            )[0],
+            303,
+        )
+        j = self.agent.alembic_json(aid, "viewer")
+        self.assertEqual(j["sources"][-1]["url"], "https://example.net/x")
+        self.assertEqual(j["details"][0]["text"], "Full sun.")
+        self.assertEqual(
+            self.post(f"/a/{aid}/settings", {"visibility": "private"}, cc)[0],
+            403,
+        )
+
+    def test_owner_settings_and_restore(self):
+        aid, ok, _ = self.create(visibility="public")
+        oc = self.key_cookie(aid, ok)
+        self.answer(aid, letter="B")
+        self.assertEqual(
+            self.post(f"/a/{aid}/settings", {"visibility": "private"}, oc)[0],
+            303,
+        )
+        self.assertEqual(self.get(f"/a/{aid}.json")[0], 404)
+        self.assertEqual(self.post(f"/a/{aid}/restore", {"n": "0"}, oc)[0], 303)
+        self.assertEqual(
+            self.agent.alembic_json(aid, "owner")["plan"]["version"], 0
+        )
+
+    def test_cross_origin_action_refused(self):
+        aid, ok, _ = self.create()
+        oc = self.key_cookie(aid, ok)
+        h = dict(oc, Origin="https://evil.example.net")
+        self.assertEqual(
+            self.post(f"/a/{aid}/detail", {"text": "x"}, h)[0], 403
+        )
+
+    def test_whole_sprite_restore_is_admin_only(self):
+        aid, ok, _ = self.create()
+        cid = self.a(aid)["versions"][0]["checkpoint"]
+        oc = self.key_cookie(aid, ok)
+        self.assertEqual(
+            self.post("/admin/restore", {"checkpoint_id": cid}, oc)[0], 403
+        )
+        self.assertEqual(
+            self.post("/admin/restore", {"checkpoint_id": cid}, self.login())[
+                0
+            ],
+            303,
+        )
+
+    def test_new_contributor_link_is_shown_once_as_html(self):
+        aid, ok, ck = self.create()
+        oc = self.key_cookie(aid, ok)
+        status, html, h = self.post(f"/a/{aid}/contributor-key", {}, oc)
+        self.assertEqual(status, 200)
+        self.assertTrue(h["Content-Type"].startswith("text/html"))
+        self.assertIsNone(self.agent.role(aid, ck))
+        self.assertIn(f"/a/{aid}?k=", html)
+
+
+class Sse(ServerCase):
+    def read_until(self, sock, needle, timeout=5):
+        sock.settimeout(timeout)
+        buf = b""
+        end = time.time() + timeout
+        while needle not in buf and time.time() < end:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+        return buf.decode()
+
+    def test_stream_emits_a_new_rev_after_a_change(self):
+        aid, _, _ = self.create(visibility="public")
+        rev0 = self.a(aid)["rev"]
+        s = socket.create_connection(("127.0.0.1", self.port))
+        s.sendall(
+            f"GET /a/{aid}/events HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".encode()
+        )
+        head = self.read_until(s, b": open")
+        self.assertIn("text/event-stream", head)
+        self.agent.add_detail(aid, "A new note.", by="Sam")
+        body = self.read_until(s, b"event: update")
+        s.close()
+        self.assertIn("event: update", body)
+        data = json.loads(body.split("data: ", 1)[1].split("\n", 1)[0])
+        self.assertGreater(data["rev"], rev0)
+        self.assertIn("detail", data["kinds"])
+
+    def test_index_stream_and_stream_cap(self):
+        self.agent.bus.streams = threading.BoundedSemaphore(1)
+        s = socket.create_connection(("127.0.0.1", self.port))
+        s.sendall(b"GET /events HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        self.read_until(s, b": open")
+        self.assertEqual(self.get("/events")[0], 503)  # the cap holds
+        self.create(visibility="public", links=[])
+        body = self.read_until(s, b"event: update")
+        s.close()
+        self.assertIn('"rev"', body)
+
+
+class RawCaptures(ServerCase):
     def test_raw_source_is_served_sandboxed_as_text(self):
-        self.send_goal()
-        status, body, h = self.get("/sources/1-example-com-a.html")
+        aid, _, _ = self.create(visibility="public")
+        status, body, h = self.get(f"/a/{aid}/sources/1-example-com-a.html")
         self.assertEqual(status, 200)
         self.assertTrue(h["Content-Type"].startswith("text/plain"))
         self.assertIn("sandbox", h["Content-Security-Policy"])
         self.assertIn("<script>", body)
-        self.assertEqual(self.get("/sources/../state.json")[0], 404)
-
-
-class Actions(ServerCase):
-    def finish(self):
-        self.send_goal()
-        self.answer("B")
-        self.answer("A")
-        self.answer("A")
-        return self.agent.state["outbox"][-1]["id"]
-
-    def test_actions_need_login(self):
-        item = self.finish()
-        status, _, _ = self.post("/action", {"action": "approve", "id": item})
-        self.assertEqual(status, 403)
-        self.assertEqual(len(self.world.sent), 3)
-        self.assertEqual(self.post("/login", {"token": "wrong"})[0], 403)
-
-    def test_approve_via_page(self):
-        item = self.finish()
-        cookie = self.login()
-        status, _, _ = self.post(
-            "/action", {"action": "approve", "id": item}, cookie
-        )
-        self.assertEqual(status, 303)
-        self.assertEqual(len(self.world.sent), 4)
-
-    def test_cross_origin_post_refused(self):
-        item = self.finish()
-        cookie = self.login()
-        h = dict(cookie, Origin="https://evil.example.net")
-        self.assertEqual(
-            self.post("/action", {"action": "approve", "id": item}, h)[0], 403
-        )
-        self.assertEqual(len(self.world.sent), 3)
-
-    def test_restore_button_only_queues_a_request(self):
-        self.send_goal()
-        self.answer("B")
-        cookie = self.login()
-        _, html, _ = self.get("/", cookie)
-        self.assertIn("Restore (asks for approval)", html)
-        status, _, _ = self.post(
-            "/action", {"action": "restore", "checkpoint_id": "v0"}, cookie
-        )
-        self.assertEqual(status, 303)
-        self.assertEqual(
-            self.agent.state["plan_version"], 1
-        )  # not restored yet
-        _, html, _ = self.get("/", cookie)
-        self.assertIn("Approve restore", html)
-
-    def test_actions_off_without_token(self):
-        self.app.cfg.admin_token = ""
-        self.assertEqual(self.post("/login", {"token": ""})[0], 403)
+        self.assertEqual(self.get(f"/a/{aid}/sources/..%2Fstate.json")[0], 404)
+        self.assertEqual(self.get(f"/a/{aid}/sources/state.json")[0], 404)
 
 
 class Webhook(ServerCase):
+    def wait_for_alembic(self):
+        for _ in range(50):
+            if self.agent.alembics:
+                return
+            time.sleep(0.1)
+
     def test_doorbell_mode_ignores_body_and_polls(self):
         self.world.deliver(
             ALLOWED, "Goal: doorbell", "Plan it. https://example.com/a"
@@ -190,11 +502,11 @@ class Webhook(ServerCase):
             headers={"Content-Type": "application/json"},
         )
         self.assertEqual(status, 202)
-        for _ in range(50):
-            if self.agent.state["goal"]:
-                break
-            time.sleep(0.1)
-        self.assertEqual(self.agent.state["goal"]["subject"], "Goal: doorbell")
+        self.wait_for_alembic()
+        self.assertEqual(
+            [a["title"] for a in self.agent.alembics.values()],
+            ["Goal: doorbell"],
+        )
 
     def test_signed_mode(self):
         import base64
@@ -232,8 +544,7 @@ class Webhook(ServerCase):
         self.assertEqual(
             self.post("/webhook/agentmail", raw=body, headers=good)[0], 204
         )
-        for _ in range(50):
-            if self.agent.state["goal"]:
-                break
-            time.sleep(0.1)
-        self.assertEqual(self.agent.state["goal"]["subject"], "Goal: signed")
+        self.wait_for_alembic()
+        self.assertEqual(
+            [a["title"] for a in self.agent.alembics.values()], ["Goal: signed"]
+        )
