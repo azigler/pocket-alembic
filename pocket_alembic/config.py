@@ -13,7 +13,11 @@ from dataclasses import dataclass, field
 def _list(value):
     # Commas, semicolons or spaces: the Sprite service --env flag already
     # uses commas between variables, so use ";" there between addresses.
-    return [v.strip().lower() for v in re.split(r"[,;\s]+", value or "") if v.strip()]
+    return [
+        v.strip().lower()
+        for v in re.split(r"[,;\s]+", value or "")
+        if v.strip()
+    ]
 
 
 def load_env_file(path, env):
@@ -106,6 +110,15 @@ class Config:
     rereads_per_alembic_day: int = 20
     max_comments: int = 200
 
+    # The spend budget, per UTC day: every model call and every Sprite
+    # checkpoint passes ONE gate, per Alembic and in all (the Sprite
+    # owner's and the seeds included). Over a cap, the step waits for the
+    # next day; the page says "paused: today's budget is used".
+    model_calls_per_alembic_day: int = 40
+    model_calls_per_day: int = 400
+    checkpoints_per_alembic_day: int = 40
+    checkpoints_per_day: int = 300
+
     # Kill switch: ALEMBIC_INTAKE=off stops reading mail at once (no new
     # Alembics by mail, no replies). Anything else means on.
     intake_on: bool = True
@@ -141,7 +154,9 @@ class Config:
             poll_seconds=_int(e.get("ALEMBIC_POLL_SECONDS"), 30),
             goals_per_sender_day=_int(e.get("ALEMBIC_GOALS_PER_SENDER_DAY"), 3),
             goals_per_day=_int(e.get("ALEMBIC_GOALS_PER_DAY"), 50),
-            page_goals_per_ip_day=_int(e.get("ALEMBIC_PAGE_GOALS_PER_IP_DAY"), 3),
+            page_goals_per_ip_day=_int(
+                e.get("ALEMBIC_PAGE_GOALS_PER_IP_DAY"), 3
+            ),
             max_sources=_int(e.get("ALEMBIC_MAX_SOURCES"), 12),
             max_details=_int(e.get("ALEMBIC_MAX_DETAILS"), 50),
             max_streams=_int(e.get("ALEMBIC_MAX_STREAMS"), 40),
@@ -151,5 +166,13 @@ class Config:
                 e.get("ALEMBIC_REREADS_PER_ALEMBIC_DAY"), 20
             ),
             max_comments=_int(e.get("ALEMBIC_MAX_COMMENTS"), 200),
+            model_calls_per_alembic_day=_int(
+                e.get("ALEMBIC_MODEL_CALLS_PER_ALEMBIC_DAY"), 40
+            ),
+            model_calls_per_day=_int(e.get("ALEMBIC_MODEL_CALLS_PER_DAY"), 400),
+            checkpoints_per_alembic_day=_int(
+                e.get("ALEMBIC_CHECKPOINTS_PER_ALEMBIC_DAY"), 40
+            ),
+            checkpoints_per_day=_int(e.get("ALEMBIC_CHECKPOINTS_PER_DAY"), 300),
             intake_on=e.get("ALEMBIC_INTAKE", "on").strip().lower() != "off",
         )

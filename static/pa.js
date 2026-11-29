@@ -266,7 +266,7 @@
         renderSources(j);
         if (c === true) flash($('sources'));
       }
-      if ((c = changed('interview', [j.interview, j.stage]))) {
+      if ((c = changed('interview', [j.interview, j.stage, j.paused]))) {
         renderInterview(j);
         if (c === true) flash($('interview'));
       }
@@ -285,6 +285,7 @@
           j.plan.changed_since_prev,
           j.loop,
           j.stage,
+          j.paused,
         ]))
       ) {
         renderPlan(j);
@@ -583,6 +584,8 @@
         add(box, card);
       } else if (iv.done) {
         add(box, el('p', 'pa-ready', 'Plan ready. The interview is complete.'));
+      } else if (j.paused) {
+        add(box, el('p', 'pa-paused', 'paused: ' + j.paused));
       } else if (j.stage !== 'sources' || (j.loop && j.loop.pending.length)) {
         add(
           box,
@@ -711,7 +714,9 @@
           : 'No plan yet. It appears after the sources are captured.');
       var loop = clear($('pa-loop'));
       var l = j.loop || { unfolded: 0, pending: [] };
-      if (l.pending.indexOf('reread') >= 0)
+      if (j.paused && l.pending.length)
+        add(loop, el('span', 'pa-paused', 'paused: ' + j.paused + '. '));
+      else if (l.pending.indexOf('reread') >= 0)
         add(loop, el('span', 'pa-thinking', 'The agent is re-reading its questions. '));
       else if (l.pending.indexOf('plan') >= 0)
         add(loop, el('span', 'pa-thinking', 'The agent is writing the next plan version. '));

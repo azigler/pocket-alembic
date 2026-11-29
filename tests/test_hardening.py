@@ -75,3 +75,64 @@ class PromptExpansion(AgentCase):
             self.agent._comments_for_prompt(a).count("c"),
             modelmod.FIELD_MAX + 40,
         )
+
+
+class SpendBudget(AgentCase):
+    def calls(self):
+        return len(self.world.prompts)
+
+    def test_per_alembic_model_cap_pauses_the_step_never_sticks(self):
+        self.agent.cfg.model_calls_per_alembic_day = 2
+        aid, _, _ = self.create()  # plan v0 + question 1 = 2 calls
+        self.assertEqual(self.calls(), 2)
+        self.answer(aid, letter="A")  # the plan call is over the cap
+        a = self.a(aid)
+        self.assertEqual(self.calls(), 2)
+        self.assertEqual(a["pending"][0], "plan")
+        self.assertFalse(a["stuck"])
+        self.assertEqual(a["attempts"], 0)
+        j = self.agent.alembic_json(aid, "owner")
+        self.assertEqual(j["paused"], "today's budget is used")
+        self.agent.resume_all()  # a resume waits too: no loop, no call
+        self.assertEqual(self.calls(), 2)
+        # The next UTC day the step runs and the pause clears.
+        self.agent.g["budget"]["day"] = "2000-01-01"
+        self.agent.resume_all()
+        self.assertGreater(self.calls(), 2)
+        self.assertIsNone(self.agent.alembic_json(aid, "owner")["paused"])
+
+    def test_restore_loop_is_bounded(self):
+        self.agent.cfg.model_calls_per_alembic_day = 6
+        aid, _, _ = self.create()
+        self.answer(aid, letter="A")
+        for _ in range(10):
+            self.agent.restore(aid, 0)
+        self.assertLessEqual(self.calls(), 6)
+
+    def test_global_cap_spans_alembics_admin_owned_included(self):
+        self.agent.cfg.model_calls_per_day = 3
+        self.create()
+        aid, _, _ = self.agent.create(
+            "An admin plan.", [], via="page", owner_key=False
+        )
+        self.assertEqual(self.calls(), 3)
+        self.assertEqual(self.a(aid)["pending"], ["ask"])
+        self.assertTrue(self.a(aid)["paused"])
+
+    def test_checkpoint_cap_and_fold_count(self):
+        self.agent.cfg.checkpoints_per_alembic_day = 1
+        aid, _, _ = self.create()
+        self.assertEqual(len(self.agent.cp.list()), 1)
+        self.agent.add_detail(aid, "A note to fold.", "Kim")
+        self.agent.fold(aid)
+        self.assertEqual(len(self.agent.cp.list()), 1)
+        self.assertEqual(self.a(aid)["pending"][0], "checkpoint")
+        self.assertTrue(self.a(aid)["paused"])
+
+    def test_whole_sprite_restore_safety_checkpoint_is_never_blocked(self):
+        self.agent.cfg.checkpoints_per_day = 1
+        self.create()
+        first = self.agent.cp.list()[-1]["id"]
+        self.agent.restore_sprite(first)
+        comments = [c["comment"] for c in self.agent.cp.list()]
+        self.assertTrue(any(c.startswith("pre-restore") for c in comments))
