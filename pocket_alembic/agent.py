@@ -881,7 +881,7 @@ class Agent:
                 a,
                 "source",
                 f"src-{n}",
-                f"new source S{n} {url}",
+                f"{name} added source S{n} {url}",
                 url,
                 name,
                 role,
@@ -931,7 +931,7 @@ class Agent:
         del a["inbox"][:-100]
         a["last_event_at"] = time.time()
         if role != "owner":
-            self._notify(a, kind, f"{by or 'someone'}: {text}"[:200])
+            self._notify(a, kind, text[:200])
         if reread and a["stage"] != "locked" and "reread" not in a["pending"]:
             a["pending"].append("reread")
 

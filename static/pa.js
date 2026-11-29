@@ -184,10 +184,13 @@
   function alembicPage() {
     var aid = body.getAttribute('data-id');
     var role = body.getAttribute('data-role');
+    var canAdd = role === 'owner' || role === 'contributor';
     var last = {};
     var data = null;
     var busy = false;
     var again = false;
+    var selected = null; // the map node the panel shows
+    var drafts = {}; // comment drafts survive a live re-render
 
     function changed(key, value) {
       var s = JSON.stringify(value);
@@ -225,6 +228,10 @@
         });
     }
 
+    function locked() {
+      return data && data.stage === 'locked';
+    }
+
     function render(j) {
       data = j;
       var c;
@@ -247,24 +254,27 @@
         if (lb) {
           lb.value = j.stage === 'locked' ? '0' : '1';
           $('pa-lock-btn').textContent =
-            j.stage === 'locked' ? 'Unlock' : 'Lock the plan';
+            j.stage === 'locked' ? 'Unlock' : 'Lock the plan (final)';
         }
         if (c === true) flash($('head'));
       }
-      if ((c = changed('sources', [j.sources, j.details]))) {
+      if (j.notifications && (c = changed('bell', j.notifications))) {
+        renderBell(j);
+        if (c === true) flash($('bell'));
+      }
+      if ((c = changed('sources', [j.sources, j.details, j.stage]))) {
         renderSources(j);
         if (c === true) flash($('sources'));
       }
-      if ((c = changed('interview', j.interview))) {
+      if ((c = changed('interview', [j.interview, j.stage]))) {
         renderInterview(j);
         if (c === true) flash($('interview'));
       }
-      if (
-        (c = changed(
-          'comments',
-          j.sources.map((s) => s.comments),
-        ))
-      ) {
+      if ((c = changed('changes', j.changes))) {
+        renderChanges(j);
+        if (c === true) flash($('changes'));
+      }
+      if ((c = changed('comments', [j.comments, j.stage]))) {
         renderComments(j);
         if (c === true) flash($('comments'));
       }
@@ -273,20 +283,99 @@
           j.plan.version,
           j.plan.text,
           j.plan.changed_since_prev,
+          j.loop,
+          j.stage,
         ]))
       ) {
         renderPlan(j);
         if (c === true) flash($('transmute'));
       }
-      if ((c = changed('map', j.plan.graph))) {
+      if ((c = changed('map', [j.plan.graph, j.plan.traverse, j.plan.node_comments, j.stage]))) {
         renderMap(j);
+        renderNode(j);
         if (c === true) flash($('map'));
       }
-      if ((c = changed('versions', j.versions))) {
+      if ((c = changed('versions', [j.versions, j.plan.eject]))) {
         renderVersions(j);
         renderEject(j);
         if (c === true) flash($('versions'));
       }
+    }
+
+    // ---- notifications (owner only) ----
+    function renderBell(j) {
+      var n = j.notifications;
+      $('pa-bell-count').textContent = String(n.unread);
+      $('bell').classList.toggle('has-new', n.unread > 0);
+      $('pa-bell-summary').textContent = n.unread ? n.summary : 'Nothing new.';
+      var ul = clear($('pa-bell-list'));
+      n.items.forEach((x) => {
+        var li = el('li', 'pa-bell-item kind-' + x.kind + (x.read ? '' : ' unread'));
+        add(li, el('small', 'pa-at', x.at), ' ', el('span', null, x.text));
+        add(ul, li);
+      });
+      var btn = $('pa-bell-read');
+      if (btn) btn.disabled = !n.unread;
+    }
+
+    // ---- comments: one thread per target, with a form ----
+    function thread(list, on, label) {
+      var box = el('div', 'pa-thread');
+      box.setAttribute('data-on', on);
+      var ul = el('ul', 'pa-comments');
+      (list || []).forEach((c) => {
+        var li = el('li', 'pa-comment' + (c.agent ? ' pa-agent' : ''));
+        li.id = 'pa-' + c.id;
+        add(
+          li,
+          el('b', 'pa-comment-by', c.by),
+          c.reply_to ? el('small', 'pa-reply-to', ' replying') : null,
+          ' ',
+          el('span', 'pa-comment-text', c.text),
+          ' ',
+          el('small', 'pa-comment-at', c.at),
+        );
+        add(ul, li);
+      });
+      if (list && list.length) add(box, ul);
+      if (canAdd && !locked()) {
+        var f = el('form', 'pa-form pa-comment-form');
+        var ta = el('input');
+        ta.name = 'text';
+        ta.maxLength = 1000;
+        ta.required = true;
+        ta.placeholder = 'Comment on ' + label;
+        ta.value = drafts[on] || '';
+        ta.addEventListener('input', () => {
+          drafts[on] = ta.value;
+        });
+        var by = el('input');
+        by.name = 'by';
+        by.maxLength = 40;
+        by.placeholder = 'your name';
+        by.value = localStorage.getItem('pa-name') || '';
+        var b = el('button', 'pa-btn pa-small', 'Comment');
+        add(f, ta, ' ', by, ' ', b);
+        f.addEventListener('submit', (ev) => {
+          ev.preventDefault();
+          if (!ta.value.trim()) return;
+          b.disabled = true;
+          if (by.value) localStorage.setItem('pa-name', by.value);
+          post('/a/' + aid + '/comment', { on: on, text: ta.value, by: by.value })
+            .then(() => {
+              ta.value = '';
+              delete drafts[on];
+              say('Comment posted. The Alembic is reading it.');
+              refresh();
+            })
+            .catch((e) => say(e.message, true))
+            .then(() => {
+              b.disabled = false;
+            });
+        });
+        add(box, f);
+      }
+      return box;
     }
 
     function renderSources(j) {
@@ -295,6 +384,7 @@
       j.sources.forEach((s) => {
         var li = el('li', 'pa-source status-' + String(s.status).split(' ')[0]);
         li.setAttribute('data-n', s.n);
+        li.id = 'pa-src-' + s.n;
         add(li, el('span', 'pa-sn', 'S' + s.n));
         var u = safeUrl(s.url);
         add(
@@ -319,6 +409,8 @@
             ' ',
             link(s.raw.md, 'md', 'pa-raw'),
           );
+        if (s.note) add(li, el('p', 'pa-src-note', s.note));
+        add(li, thread(s.comments, 'source:' + s.n, 'S' + s.n));
         add(ol, li);
       });
       var ul = clear($('pa-details'));
@@ -342,7 +434,9 @@
       var ul = el('ul', 'pa-history');
       h.forEach((x) => {
         var li = el('li', 'pa-change');
-        add(li, el('b', null, 'Changed'), ' (rev ' + x.rev + '): ');
+        var what =
+          x.op === 'add' ? 'Added' : x.op === 'change' ? 'Changed' : 'Reopened';
+        add(li, el('b', null, what), ' (rev ' + x.rev + '): ');
         if (x.text_before)
           add(li, 'was “', el('span', 'pa-was', x.text_before), '”. ');
         if (x.answer_before)
@@ -353,12 +447,17 @@
             '”. ',
           );
         if (x.why_changed)
-          add(li, 'Why: ', el('span', null, x.why_changed), '. ');
+          add(li, 'Why: ', el('span', 'pa-why-changed', x.why_changed), ' ');
         var u = safeUrl(x.by_source_url);
+        if (x.by) add(li, el('small', 'pa-by', '(' + x.by + ') '));
         if (u) add(li, 'From: ', link(u, u));
         add(ul, li);
       });
       return ul;
+    }
+
+    function questionComments(j, q) {
+      return thread(q.comments, 'question:' + q.qid, q.qid);
     }
 
     function renderInterview(j) {
@@ -366,17 +465,28 @@
       var box = clear($('pa-current'));
       var cur = iv.current;
       var answeredN = iv.answered.length;
-      add(
-        box,
-        el(
-          'p',
-          'pa-progress',
-          'Question ' +
-            Math.min(answeredN + (cur ? 1 : 0), iv.max) +
-            ' of at most ' +
-            iv.max,
-        ),
-      );
+      if (j.stage === 'sources' && !cur && !iv.answered.length) {
+        add(
+          box,
+          el(
+            'p',
+            'pa-thinking',
+            'Sources first. The interview starts when the owner is ready.',
+          ),
+        );
+      } else {
+        add(
+          box,
+          el(
+            'p',
+            'pa-progress',
+            'Question ' +
+              Math.min(answeredN + (cur ? 1 : 0), iv.max) +
+              ' of ' +
+              iv.max,
+          ),
+        );
+      }
       if (cur) {
         var card = el('div', 'pa-question status-' + cur.status);
         if (cur.status === 'reopened')
@@ -385,15 +495,16 @@
             el(
               'p',
               'pa-reopened',
-              'Reopened: something new changed this question.',
+              'Reopened: something new changed this question. See why below.',
             ),
           );
         add(card, el('p', 'pa-q', cur.text));
         var opts = el('div', 'pa-options');
+        var canAnswer = role === 'owner' && j.stage !== 'locked';
         cur.options.forEach((o) => {
           var b = el(
             'button',
-            'pa-option' + (o.letter === cur.pick ? ' pa-pick' : ''),
+            'pa-option' + (o.letter === cur.pick ? ' pa-pick is-pick' : ''),
           );
           add(
             b,
@@ -403,7 +514,7 @@
           );
           if (o.letter === cur.pick)
             add(b, ' ', el('em', 'pa-pick-tag', "agent's pick"));
-          if (role === 'owner' && j.stage !== 'locked') {
+          if (canAnswer) {
             b.addEventListener('click', () => {
               opts.querySelectorAll('button').forEach((x) => {
                 x.disabled = true;
@@ -426,8 +537,8 @@
           add(opts, b);
         });
         add(card, opts);
-        add(card, el('p', 'pa-why', 'Why the pick: ' + cur.why));
-        if (role === 'owner' && j.stage !== 'locked') {
+        if (cur.why) add(card, el('p', 'pa-why', 'Why the pick: ' + cur.why));
+        if (canAnswer) {
           var f = el('form', 'pa-form pa-free');
           var ta = el('textarea');
           ta.name = 'text';
@@ -462,16 +573,17 @@
             card,
             el(
               'p',
-              'pa-hint',
-              'Only the owner answers. Contributors feed it sources and notes.',
+              'pa-hint pa-viewer-note',
+              'Only the owner answers. Contributors add sources, notes and comments.',
             ),
           );
         }
         add(card, historyList(cur.history));
+        add(card, questionComments(j, cur));
         add(box, card);
       } else if (iv.done) {
         add(box, el('p', 'pa-ready', 'Plan ready. The interview is complete.'));
-      } else {
+      } else if (j.stage !== 'sources' || (j.loop && j.loop.pending.length)) {
         add(
           box,
           el(
@@ -481,10 +593,15 @@
           ),
         );
       }
+      var qul = clear($('pa-queued'));
+      (iv.queued || []).forEach((q) => {
+        add(qul, el('li', 'pa-queued-q', 'Next: ' + q.text));
+      });
       var ol = clear($('pa-answered'));
       iv.answered.forEach((q) => {
         var li = el('li', 'pa-answered-q status-' + q.status);
-        add(li, el('p', 'pa-q', q.text));
+        li.id = 'pa-q-' + q.qid;
+        add(li, el('p', 'pa-q', q.qid + ': ' + q.text));
         var a = el('p', 'pa-answer');
         add(
           a,
@@ -498,50 +615,135 @@
         if (q.answer_letter && q.answer_letter === q.pick)
           add(a, ' ', el('em', 'pa-pick-tag', "(the agent's pick)"));
         add(li, a, historyList(q.history));
+        var d = el('details', 'pa-q-thread');
+        var n = (q.comments || []).length;
+        add(d, el('summary', null, n ? n + ' comment(s)' : 'Comment'));
+        add(d, questionComments(j, q));
+        if (n) d.open = true;
+        add(li, d);
         add(ol, li);
       });
     }
 
+    // ---- the change feed: what changed, why, from where ----
+    function renderChanges(j) {
+      var ol = clear($('pa-changes'));
+      if (!j.changes.length) {
+        add(
+          ol,
+          el(
+            'li',
+            'pa-empty',
+            'Nothing has changed a question yet. A new source or comment can.',
+          ),
+        );
+        return;
+      }
+      j.changes.forEach((h) => {
+        var li = el('li', 'pa-change-item op-' + (h.op || 'reopen'));
+        var what =
+          h.op === 'add' ? 'added' : h.op === 'change' ? 'changed' : 'reopened';
+        add(li, el('b', null, h.qid + ' ' + what), ' ');
+        if (h.at) add(li, el('small', 'pa-at', h.at), ' ');
+        add(li, el('p', 'pa-why-changed', 'Why: ' + (h.why_changed || '')));
+        if (h.text_before)
+          add(li, el('p', 'pa-was', 'Before: ' + h.text_before + (h.answer_before ? ' Answer: ' + h.answer_before : '')));
+        add(li, el('p', 'pa-now', 'Now: ' + h.text_now));
+        var src = el('p', 'pa-from');
+        if (h.by) add(src, 'From ' + h.by + '. ');
+        var u = safeUrl(h.by_source_url);
+        if (u) add(src, 'Source: ', link(u, u));
+        add(li, src);
+        add(ol, li);
+      });
+    }
+
+    function targetLabel(j, on) {
+      if (on.kind === 'source') {
+        var s = j.sources.find((x) => String(x.n) === on.ref);
+        return 'S' + on.ref + (s ? ': ' + (s.title || s.url) : '');
+      }
+      if (on.kind === 'question') return 'Question ' + on.ref;
+      var nd = (j.plan.graph.nodes || []).find((x) => x.id === on.ref);
+      return 'Step: ' + (nd ? nd.label : on.ref);
+    }
+
     function renderComments(j) {
       var box = clear($('pa-comments'));
-      var any = false;
-      j.sources.forEach((s) => {
-        if (!s.comments || !s.comments.length) return;
-        any = true;
-        var d = el('div', 'pa-thread');
-        add(
-          d,
-          el('p', 'pa-thread-on', 'On S' + s.n + ': ' + (s.title || s.url)),
-        );
-        var ul = el('ul');
-        s.comments.forEach((c) => {
-          var li = el('li');
-          add(
-            li,
-            el('span', 'pa-by', c.by),
-            ' ',
-            el('span', null, c.text),
-            ' ',
-            el('small', null, c.at),
-          );
-          add(ul, li);
-        });
-        add(d, ul);
+      if (!j.comments.length) {
+        add(box, el('p', 'pa-empty', 'No comments yet.'));
+        return;
+      }
+      var groups = [];
+      var seen = {};
+      j.comments.forEach((c) => {
+        var k = c.on.kind + ':' + c.on.ref;
+        if (!seen[k]) {
+          seen[k] = { on: c.on, list: [] };
+          groups.push(seen[k]);
+        }
+        seen[k].list.push(c);
+      });
+      groups.forEach((g) => {
+        var d = el('div', 'pa-thread-group');
+        add(d, el('p', 'pa-thread-on', 'On ' + targetLabel(j, g.on)));
+        add(d, thread(g.list, g.on.kind + ':' + g.on.ref, targetLabel(j, g.on)));
         add(box, d);
       });
-      if (!any) add(box, el('p', 'pa-empty', 'No comments yet.'));
     }
 
     function renderPlan(j) {
       var p = j.plan;
       $('pa-plan-meta').textContent =
-        p.version >= 0
+        p.text
           ? 'Version v' +
             p.version +
-            (j.interview.done ? ' · plan ready' : ' · still distilling')
+            (j.stage === 'locked'
+              ? ' · locked: the plan is final'
+              : j.interview.done
+                ? ' · plan ready'
+                : ' · still distilling')
           : '';
       $('pa-plan').textContent =
-        p.text || 'No plan yet. It appears after the sources are captured.';
+        p.text ||
+        (j.stage === 'sources' || j.stage === 'interview' || j.stage === 'flux'
+          ? 'No plan yet. This Alembic is still gathering: sources, answers, changes.'
+          : 'No plan yet. It appears after the sources are captured.');
+      var loop = clear($('pa-loop'));
+      var l = j.loop || { unfolded: 0, pending: [] };
+      if (l.pending.indexOf('reread') >= 0)
+        add(loop, el('span', 'pa-thinking', 'The agent is re-reading its questions. '));
+      else if (l.pending.indexOf('plan') >= 0)
+        add(loop, el('span', 'pa-thinking', 'The agent is writing the next plan version. '));
+      if (l.unfolded) {
+        add(
+          loop,
+          el(
+            'span',
+            'pa-unfolded',
+            l.unfolded +
+              ' new contribution' +
+              (l.unfolded === 1 ? '' : 's') +
+              ' not in the plan yet. ',
+          ),
+        );
+        if (role === 'owner' && j.stage !== 'locked') {
+          var b = el('button', 'pa-btn pa-small pa-primary', 'Fold them in');
+          b.addEventListener('click', () => {
+            b.disabled = true;
+            post('/a/' + aid + '/fold', {})
+              .then(() => {
+                say('Folding: the agent writes the next plan version.');
+                refresh();
+              })
+              .catch((e) => {
+                say(e.message, true);
+                b.disabled = false;
+              });
+          });
+          add(loop, b);
+        }
+      }
       var diff = clear($('pa-diff'));
       var lines = (p.changed_since_prev || '').split('\n');
       if (!p.changed_since_prev)
@@ -558,7 +760,27 @@
       });
     }
 
+    // ---- the map: PAPlan when the kit is there, else a list ----
     var planView = null;
+    function select(id) {
+      selected = id;
+      if (data) renderNode(data);
+      var panel = $('pa-node');
+      if (panel && panel.scrollIntoView)
+        panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      var box = $('pa-map');
+      box.querySelectorAll('[data-id]').forEach((n) => {
+        n.classList.toggle('is-selected', n.getAttribute('data-id') === id);
+      });
+    }
+    function toggleDone(id) {
+      if (role !== 'owner' || locked()) return;
+      var nd = data.plan.graph.nodes.find((x) => x.id === id);
+      if (!nd) return;
+      post('/a/' + aid + '/node', { node: id, done: nd.done ? '0' : '1' })
+        .then(refresh)
+        .catch((e) => say(e.message, true));
+    }
     function renderMap(j) {
       var box = $('pa-map');
       var g = j.plan.graph || { nodes: [], edges: [] };
@@ -570,52 +792,149 @@
           el(
             'p',
             'pa-empty',
-            j.interview.done
-              ? "The plan's map is drawn from its steps."
-              : 'The map appears as the plan takes shape.',
+            j.stage === 'map' || j.stage === 'locked'
+              ? 'This plan came without a map.'
+              : 'The map appears when the plan takes shape.',
           ),
         );
         return;
       }
+      if (selected && !g.nodes.some((n) => n.id === selected)) selected = null;
       if (window.PAPlan && window.PAPlan.mount) {
         if (planView && planView.update) planView.update(g);
         else {
           clear(box);
-          planView = window.PAPlan.mount(box, g);
+          planView = window.PAPlan.mount(box, g, {
+            interactive: role === 'owner' && j.stage !== 'locked',
+          });
+          if (planView && planView.on) planView.on('toggle', toggleDone);
+          box.addEventListener('click', (ev) => {
+            var t = ev.target;
+            if (t.closest && t.closest('.pa-tick')) return;
+            var card = t.closest ? t.closest('[data-id]') : null;
+            if (card) select(card.getAttribute('data-id'));
+          });
         }
         return;
       }
       clear(box);
-      var ol = el('ol', 'pa-plan-nodes');
+      var byId = {};
       g.nodes.forEach((n) => {
-        var li = el('li', n.done ? 'done' : '');
-        add(li, el('span', 'pa-node-label', n.label));
-        if (n.check)
-          add(li, ' ', el('small', 'pa-check', 'done when: ' + n.check));
+        byId[n.id] = n;
+      });
+      var ol = el('ol', 'pa-plan-nodes');
+      var group = null;
+      (j.plan.order || g.nodes.map((n) => n.id)).forEach((id) => {
+        var n = byId[id];
+        if (!n) return;
+        if (n.group && n.group !== group) {
+          group = n.group;
+          add(ol, el('li', 'pa-group', group));
+        }
+        var li = el('li', 'pa-plan-node' + (n.done ? ' done is-done' : '') + (id === selected ? ' is-selected' : ''));
+        li.setAttribute('data-id', id);
+        var btn = el('button', 'pa-node-btn');
+        add(btn, el('span', 'pa-tick', n.done ? '✓' : '○'), ' ', el('span', 'pa-node-label', n.label));
+        btn.addEventListener('click', () => select(id));
+        add(li, btn, ' ', el('small', 'pa-check', 'done when: ' + n.check));
         add(ol, li);
       });
       add(box, ol);
     }
 
+    function renderNode(j) {
+      var panel = $('pa-node');
+      if (!panel) return;
+      clear(panel);
+      var g = j.plan.graph || { nodes: [] };
+      var n = selected && g.nodes.find((x) => x.id === selected);
+      if (!n) {
+        if (g.nodes.length)
+          add(panel, el('p', 'pa-hint', 'Click a step on the map to walk the plan.'));
+        return;
+      }
+      var t = (j.plan.traverse || {})[n.id] || {};
+      var byId = {};
+      g.nodes.forEach((x) => {
+        byId[x.id] = x;
+      });
+      add(panel, el('h3', 'pa-node-title', n.label));
+      add(
+        panel,
+        el(
+          'p',
+          'pa-node-meta',
+          (n.group ? n.group + ' · ' : '') + (n.done ? 'done' : 'not done yet'),
+        ),
+      );
+      add(panel, el('p', 'pa-node-check' + (n.check_missing ? ' pa-failing' : ''), 'How we know it is done: ' + n.check));
+      if (role === 'owner' && !locked()) {
+        var b = el('button', 'pa-btn pa-small', n.done ? 'Mark not done' : 'Mark done');
+        if (n.check_missing && !n.done) b.disabled = true;
+        b.addEventListener('click', () => toggleDone(n.id));
+        add(panel, b);
+      }
+      function walk(title, ids) {
+        var p = el('p', 'pa-walk');
+        add(p, el('b', null, title + ': '));
+        if (!ids || !ids.length) add(p, el('span', 'pa-muted', 'none'));
+        (ids || []).forEach((id) => {
+          var s = el('button', 'pa-btn pa-small pa-step-btn', byId[id] ? byId[id].label : id);
+          s.addEventListener('click', () => select(id));
+          add(p, s, ' ');
+        });
+        return p;
+      }
+      add(panel, walk('Comes after', t.parents), walk('Leads to', t.children));
+      var sp = el('div', 'pa-node-sources');
+      add(sp, el('b', null, 'Sources: '));
+      if (!(t.sources || []).length) add(sp, el('span', 'pa-muted', 'none linked'));
+      (t.sources || []).forEach((s) => {
+        var u = safeUrl(s.url);
+        var row = el('p', 'pa-node-src');
+        add(row, el('span', 'pa-sn', s.n ? 'S' + s.n : 'S?'), ' ', u ? link(u, s.title || u) : s.url);
+        if (s.raw && s.raw.html) add(row, ' ', link(s.raw.html, 'raw', 'pa-raw'));
+        add(sp, row);
+      });
+      add(panel, sp);
+      var ap = el('div', 'pa-node-answers');
+      add(ap, el('b', null, 'Answers that shaped it: '));
+      if (!(t.answers || []).length) add(ap, el('span', 'pa-muted', 'none named'));
+      (t.answers || []).forEach((a) => {
+        add(ap, el('p', 'pa-node-answer', a.qid + ': ' + a.text + ' → ' + (a.answer || '(open: ' + a.status + ')')));
+      });
+      add(panel, ap);
+      add(panel, thread((j.plan.node_comments || {})[n.id], 'node:' + n.id, 'this step'));
+    }
+
     function renderEject(j) {
-      var p = $('pa-eject');
-      clear(p);
-      if (j.plan.version >= 0)
+      var p = clear($('pa-eject'));
+      var e = j.plan.eject;
+      if (!e) {
+        add(p, 'Nothing to eject yet: no plan.');
+        return;
+      }
+      var md = link(e.md, 'Download plan.md', 'pa-btn pa-primary');
+      md.setAttribute('download', aid + '-plan.md');
+      var js = link(e.json, 'Download plan.json (the graph)', 'pa-btn');
+      js.setAttribute('download', aid + '-plan.json');
+      add(p, md, ' ', js);
+      if (j.plan.version >= 0 && j.plan.text)
         add(
           p,
+          ' ',
           link(
             '/a/' + aid + '/plan/v' + j.plan.version + '.md',
-            'Plan v' + j.plan.version + ' as plain text',
+            'v' + j.plan.version + ' as plain text',
           ),
         );
-      else add(p, 'Nothing to eject yet.');
     }
 
     function renderVersions(j) {
       var ol = clear($('pa-versions'));
       if (!j.versions.length) add(ol, el('li', 'pa-empty', 'No versions yet.'));
       j.versions.forEach((v) => {
-        var li = el('li', v.current ? 'pa-version current' : 'pa-version');
+        var li = el('li', v.current ? 'pa-version current is-current' : 'pa-version');
         add(
           li,
           el('code', null, v.name),
@@ -684,11 +1003,15 @@
             });
         }
       }
+      var titles = {};
+      j.nodes.forEach((n) => {
+        titles[n.id] = n.title;
+      });
       var ul = clear($('pa-public'));
       if (!j.nodes.length)
         add(ul, el('li', 'pa-empty', 'No public Alembics yet.'));
       j.nodes.forEach((n) => {
-        var li = el('li', 'pa-node');
+        var li = el('li', 'pa-node stage-' + (n.stage || ''));
         li.style.setProperty('--weight', String(1 + n.sources + n.answers));
         add(
           li,
@@ -696,8 +1019,33 @@
           ' ',
           el('span', 'pa-id', n.id),
           ' ',
-          el('small', null, n.sources + ' sources, ' + n.answers + ' answers'),
+          n.stage ? el('span', 'pa-stage', n.stage) : null,
+          ' ',
+          el(
+            'small',
+            null,
+            n.sources +
+              ' sources, ' +
+              n.answers +
+              ' answers' +
+              (n.steps ? ', ' + n.steps + ' steps' : ''),
+          ),
         );
+        var mine = j.links.filter((l) => l.source === n.id || l.target === n.id);
+        if (mine.length) {
+          var sub = el('ul', 'pa-links');
+          mine.forEach((l) => {
+            var other = l.source === n.id ? l.target : l.source;
+            var why =
+              l.kind === 'source'
+                ? 'shares a source: ' + l.shared.join(', ')
+                : 'same site: ' + l.shared.join(', ');
+            var row = el('li', 'pa-link kind-' + l.kind);
+            add(row, '↔ ', link('/a/' + other, titles[other] || other), ' ', el('small', null, why));
+            add(sub, row);
+          });
+          add(li, sub);
+        }
         add(ul, li);
       });
       if (!first) flash($('public'));

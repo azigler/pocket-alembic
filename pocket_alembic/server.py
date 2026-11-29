@@ -286,8 +286,13 @@ def make_handler(app):
                 return self._static(path[len("/static/") :])
             if path.startswith("/static/kit/"):
                 name = path[len("/static/kit/") :]
-                if KIT_NAME.match(name) and ".." not in name:
-                    return self._static("kit/" + name)
+                fp = (
+                    page.kit_path(name)
+                    if KIT_NAME.match(name) and ".." not in name
+                    else None
+                )
+                if fp:
+                    return self._file(fp, name)
                 return self._not_found()
             m = A_ROUTE.match(path)
             if m:
@@ -300,6 +305,9 @@ def make_handler(app):
             fp = os.path.join(STATIC_DIR, rel)
             if not os.path.isfile(fp):
                 return self._not_found()
+            return self._file(fp, rel)
+
+        def _file(self, fp, rel):
             with open(fp, "rb") as f:
                 data = f.read()
             ext = rel.rsplit(".", 1)[-1].lower()

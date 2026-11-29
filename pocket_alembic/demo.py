@@ -3,6 +3,7 @@
   python3 -m pocket_alembic.demo            # steps run 3 s apart
   python3 -m pocket_alembic.demo --pause    # press Enter between steps (filming)
   python3 -m pocket_alembic.demo --fail openrouter   # show a failing connector
+  python3 -m pocket_alembic.demo --seeds    # the 8 demo seeds + the ripple run
 
 Then open http://127.0.0.1:8765/ (Sprite owner token: demo). The terminal
 prints each Alembic's owner and contributor links, so you can open them
@@ -15,6 +16,7 @@ really rewinds.
 
 import argparse
 import functools
+import json
 import os
 import shutil
 import threading
@@ -22,7 +24,8 @@ import time
 
 from .__main__ import build
 from .config import Config
-from .fakes import FakeGateway, FakeWorld
+from .fakes import FakeGateway, FakeWorld, ripple_reply
+from .seeds import CachedCapture, FakeCapture, load_seeds
 from .server import serve
 
 OWNER = "owner@example.com"
@@ -41,6 +44,11 @@ def main():
         "--pause", action="store_true", help="wait for Enter between steps"
     )
     ap.add_argument("--delay", type=float, default=3.0)
+    ap.add_argument(
+        "--seeds",
+        action="store_true",
+        help="load the demo seeds (fake captures), then run the ripple",
+    )
     ap.add_argument(
         "--answers",
         type=int,
@@ -89,6 +97,17 @@ def main():
     )
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     print(f"index: {url}/   (Sprite owner token: demo)")
+    if args.seeds:
+        seeds_file = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "seeds",
+            "demo-seeds.json",
+        )
+        with open(seeds_file) as f:
+            loaded = load_seeds(
+                json.load(f)["seeds"], data, CachedCapture(FakeCapture())
+            )
+        agent.adopt_new()
 
     def step(label):
         if args.pause:
@@ -142,6 +161,16 @@ def main():
     step("a contributor adds a source and a note to the garden")
     agent.add_source(garden, "https://example.net/compost-basics", by="Sam")
     agent.add_detail(garden, "The lot gets full sun until 3 pm.", by="Kim")
+
+    if args.seeds:
+        src = loaded["coffee-cart-launch"][0]
+        step("the owner makes a private copy of the coffee cart (before the reopen)")
+        nid, nok, nck = agent.copy_private(src, "before-reopen")
+        show(nid, nok, nck, "private copy")
+        step("a friend comments: the market bans generators")
+        world.reread_replies.append(ripple_reply("c1"))
+        agent.add_comment(nid, "source:5", "the market bans generators", "Sam", role="contributor")
+        print("   IQ-03 reopened; the Alembic replied; plan v1 written")
 
     print("\nDone. Open the links above; the pages update live.")
     print(

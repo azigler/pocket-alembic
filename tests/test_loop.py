@@ -263,3 +263,25 @@ class Eject(ServerCase):
         self.assertIn("Check: ", body)
         status, body, _ = self.get(f"/a/{aid}/plan.json", cookie)
         self.assertEqual(json.loads(body)["order"][0], "step-1")
+
+
+class CopyRoute(ServerCase):
+    def test_who_may_copy(self):
+        priv, pok, pck = self.create()
+        pub, uok, _ = self.create(visibility="public")
+        owner_priv = self.key_cookie(priv, pok)
+        contrib = self.key_cookie(priv, pck)
+        self.assertEqual(self.post(f"/a/{priv}/copy", {}, owner_priv)[0], 403)
+        self.assertEqual(self.post(f"/a/{priv}/copy", {}, contrib)[0], 403)
+        status, html, _ = self.post(
+            f"/a/{pub}/copy", {}, self.key_cookie(pub, uok)
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("shown once", html)
+        admin = {"Cookie": f"alembic_admin={self.app.cookie_value()}"}
+        self.assertEqual(self.post(f"/a/{priv}/copy", {}, admin)[0], 200)
+        copies = [
+            a for a in self.agent.alembics.values() if a.get("copied_from")
+        ]
+        self.assertEqual(len(copies), 2)
+        self.assertTrue(all(a["visibility"] == "private" for a in copies))

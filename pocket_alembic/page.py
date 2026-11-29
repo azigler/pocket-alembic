@@ -94,8 +94,23 @@ def check_connectors(agent):
 # --- shared pieces -----------------------------------------------------------
 
 
+# The design kit may sit in static/kit/ or pocket_alembic/static/kit/.
+KIT_DIRS = (
+    os.path.join(STATIC_DIR, "kit"),
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "kit"),
+)
+
+
+def kit_path(name):
+    for d in KIT_DIRS:
+        fp = os.path.join(d, name)
+        if os.path.isfile(fp):
+            return fp
+    return None
+
+
 def kit_present(name):
-    return os.path.isfile(os.path.join(STATIC_DIR, "kit", name))
+    return kit_path(name) is not None
 
 
 def _head(title, page, extra_attrs=""):

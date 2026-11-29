@@ -521,3 +521,186 @@ td {
 .pa-toast.bad {
   background: var(--pa-danger);
 }
+
+/* phase B: hero, bell, threads, change feed, map walk */
+.pa-hero {
+  margin: 1rem 0 1.5rem;
+  text-align: center;
+}
+.pa-hero-title {
+  font-family: var(--pa-font-hand);
+  font-size: clamp(2rem, 6vw, 3.4rem);
+  line-height: 1.1;
+  margin: 0.2rem 0 0.8rem;
+}
+.pa-hero-line {
+  display: inline-block;
+}
+.pa-hero-accent {
+  color: var(--pa-copper);
+  border-bottom: 4px solid var(--pa-copper);
+}
+.pa-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+  list-style: none;
+  padding: 0;
+  counter-reset: step;
+}
+.pa-step {
+  counter-increment: step;
+  padding: 0.2rem 0.7rem;
+  border: 2px solid var(--pa-line);
+  border-radius: var(--pa-radius-small);
+  background: var(--pa-card);
+  font-size: 0.9rem;
+}
+.pa-step::before {
+  content: counter(step) ". ";
+  font-weight: bold;
+  color: var(--pa-copper);
+}
+.pa-bell.has-new {
+  background: var(--pa-copper-soft);
+}
+.pa-count {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 0.4em;
+  border-radius: 1em;
+  background: var(--pa-ink);
+  color: var(--pa-paper);
+  text-align: center;
+  font-size: 0.85rem;
+}
+.pa-bell-list {
+  max-height: 12rem;
+  overflow: auto;
+  padding-left: 1rem;
+}
+.pa-bell-item.unread {
+  font-weight: bold;
+}
+.pa-src-note {
+  margin: 0.2rem 0 0.4rem 2rem;
+  color: var(--pa-ink-soft);
+  font-size: 0.9rem;
+}
+.pa-thread {
+  margin: 0.3rem 0 0.6rem 1.2rem;
+}
+.pa-comments {
+  list-style: none;
+  padding: 0;
+  margin: 0.2rem 0;
+}
+.pa-comment {
+  margin: 0.25rem 0;
+  padding: 0.3rem 0.6rem;
+  border-left: 3px solid var(--pa-sky);
+  background: var(--pa-sky-soft);
+  border-radius: var(--pa-radius-small);
+}
+.pa-comment.pa-agent {
+  margin-left: 1.2rem;
+  border-left-color: var(--pa-copper);
+  background: var(--pa-copper-soft);
+}
+.pa-comment-form input {
+  width: auto;
+  min-width: 10rem;
+}
+.pa-thread-on {
+  font-weight: bold;
+  margin-bottom: 0;
+}
+.pa-change-feed {
+  padding-left: 1.2rem;
+}
+.pa-change-item {
+  margin: 0.4rem 0 0.8rem;
+  padding: 0.4rem 0.7rem;
+  border: 2px dashed var(--pa-plum);
+  border-radius: var(--pa-radius-small);
+  background: var(--pa-plum-soft);
+}
+.pa-change-item p {
+  margin: 0.15rem 0;
+}
+.pa-was {
+  text-decoration: line-through;
+  color: var(--pa-ink-soft);
+}
+.pa-why-changed {
+  font-weight: bold;
+}
+.pa-reopened {
+  color: var(--pa-plum);
+  font-weight: bold;
+}
+body[data-stage="flux"] #interview {
+  border-color: var(--pa-plum);
+}
+.pa-queued {
+  color: var(--pa-ink-soft);
+  font-size: 0.9rem;
+}
+.pa-loop .pa-unfolded {
+  font-weight: bold;
+}
+.pa-plan-nodes {
+  list-style: none;
+  padding: 0;
+}
+.pa-plan-nodes .pa-group {
+  margin-top: 0.8rem;
+  font-family: var(--pa-font-hand);
+  color: var(--pa-copper);
+}
+.pa-plan-node {
+  margin: 0.2rem 0;
+}
+.pa-node-btn {
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  color: var(--pa-ink);
+}
+.pa-plan-node.is-done .pa-node-label {
+  text-decoration: line-through;
+}
+.is-selected {
+  outline: 3px solid var(--pa-copper);
+  outline-offset: 2px;
+}
+.pa-node-panel {
+  margin-top: 1rem;
+  padding: 0.6rem 0.9rem;
+  border: 2px solid var(--pa-line);
+  border-radius: var(--pa-radius-small);
+  background: var(--pa-paper);
+}
+.pa-node-panel:empty {
+  display: none;
+}
+.pa-muted {
+  color: var(--pa-ink-soft);
+}
+.pa-links {
+  list-style: none;
+  padding-left: 1rem;
+  font-size: 0.85rem;
+}
+.pa-link.kind-domain {
+  color: var(--pa-ink-soft);
+}
+.pa-copy {
+  margin-top: 1rem;
+  padding-top: 0.6rem;
+  border-top: 2px dashed var(--pa-ink-soft);
+}

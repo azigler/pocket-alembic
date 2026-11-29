@@ -5,11 +5,17 @@ Hacksgiving 2026.
 
 ## What it is
 
+**Feed it a mess. Get a plan.**
+
 A Sprite is a small computer that belongs to one person. This repo turns
 one into a personal agent: an **Alembic**. You give it a messy pile of
-links and ideas. It captures each link raw, interviews you on its page
-one question at a time, and distills a plan you can check. Every version
-of the plan is a checkpoint you can rewind.
+links, notes and ideas. It captures each link raw, interviews you on its
+page one question at a time, and keeps a durable comment thread with you
+and your friends. Then it transmutes it all into a plan: a map of steps
+you can walk, where every step says how you will know it is done. When
+something new arrives, it goes back over its questions, reopens the ones
+that no longer hold, and says why. Eject the plan as Markdown or JSON.
+Every version is a checkpoint you can rewind.
 
 It is a personal tool, not a hosted service. The Sprite owner holds the
 admin token and owns every Alembic on the Sprite. The demo is a peek into
@@ -27,7 +33,19 @@ Alembic is **private by default**: only its links open it.
   writes a free answer. Each answer makes plan vN, then a checkpoint,
   then the next question, up to `ALEMBIC_MAX_QUESTIONS`. Then "plan ready".
 - **Collective goals.** Contributors' sources (captured raw like the
-  rest) and notes feed the next plan version.
+  rest), notes and comments feed the next plan version.
+- **Comments, with replies.** Comment on a source, a question or a step
+  of the map; the agent replies in the thread as "Alembic". The owner
+  gets a notification count and list.
+- **The feedback loop.** A new source, comment, note or answer sends the
+  agent back over its questions. It may reopen an answered question,
+  reword one or add one, and the page shows what changed, why, and from
+  which source or comment (stage `flux`).
+- **A map you can walk.** The plan is a graph. Click a step: its check,
+  its sources (with the raw captures), the answers behind it, and the
+  steps before and after it. The owner ticks steps done.
+- **Eject.** `plan.md` (steps in dependency order, each with its check
+  and its source links) and `plan.json` (the graph).
 - **Live.** The page updates without a refresh (Server-Sent Events).
 - **Versions you can rewind.** See "Checkpoints and restore" below.
 
@@ -39,12 +57,97 @@ idea + links (page form, or mail) ──> new Alembic <id> (private unless chose
   ──> question 1 on the page
 answer on the page ──> plan vN ──> checkpoint "<id>-vN-<qid>" ──> next question
 last answer        ──> "plan ready" (stage "map")
+new source / comment / note / answer ──> one re-read (debounced)
+  ──> replies on comments; maybe reopen / change / add a question (stage "flux")
+  ──> if anything changed: plan vN+1 ──> checkpoint "<id>-vN+1-flux"
 ```
 
-Stages: `sources` (capturing, first plan) -> `interview` -> `map` (plan
-ready). `locked` is an owner action: a locked Alembic takes no answers or
-additions until it is unlocked. (`flux` is reserved for the feedback
-loop, which will reopen questions when new sources change them.)
+Stages: `sources` -> `interview` -> `flux` (a question was reopened by
+something new; it ends when the owner answers it) -> `map` (plan ready).
+`locked` is an owner action: the plan is final, and the Alembic takes no
+answers, additions, comments, folds or done marks until it is unlocked.
+
+### The plan graph
+
+The model returns the plan as JSON (`prompts/plan.txt`): `text` (the plan
+in Markdown), `nodes` `[{"id", "label", "done", "check", "sources",
+"group", "answers"}]` and `edges` `[{"source", "target"}]` (target needs
+source first). Nothing in it is trusted (`pocket_alembic/plangraph.py`):
+
+- ids are made URL-safe and unique; a node with no id and no label is dropped;
+- a node with no check is kept but flagged `check_missing`, its check says
+  so, and it can never be marked done until it has one;
+- a node's sources must be URLs this Alembic captured (`S2` refs map to
+  them); any other link is dropped; `answers` must be real question ids;
+- an edge to an unknown id, a self-loop or a duplicate is dropped, and an
+  edge that would close a cycle is dropped (first come, first kept);
+- the model's `done` is ignored: the owner marks steps done, and those
+  marks carry over to later plan versions;
+- a graph with no valid node fails the step (retried); on the last try
+  the reply is kept as text with no map. Every repair is listed in
+  `plan.repairs` in the JSON.
+
+`/a/<id>.json` adds `plan.order` (dependency order) and `plan.traverse`
+(per step: parents, children, sources with raw links, the answers that
+shaped it), plus `plan.node_comments` and `plan.eject`.
+
+### The feedback loop
+
+- **Triggers.** A new source (after its raw capture), comment, note, or
+  an answer (when other answers exist to re-read) is an event. Each event
+  goes into the Alembic's inbox and queues ONE `reread` step.
+- **Debounce.** The step waits `ALEMBIC_REREAD_DEBOUNCE` seconds (5)
+  after the last event, so events that land together share one model
+  call (`prompts/reread.txt`).
+- **Caps.** At most `ALEMBIC_REREADS_PER_ALEMBIC_DAY` (20) re-reads per
+  Alembic and `ALEMBIC_REREADS_PER_DAY` (150) in all, per UTC day. Over a
+  cap the events wait for Fold. With `openai/gpt-4o-mini` a re-read is a
+  few thousand tokens, a fraction of a cent.
+- **What it may do.** Reply to each new comment (a comment the model
+  skips still gets a factual reply: what changed, or that nothing did),
+  and make at most 2 changes: `reopen` an answered question, `change` one
+  (an answered one then reopens), or `add` one. A change with no reason,
+  or naming a question that does not exist, is dropped. Each change
+  appends to the question's `history`: `{"rev", "text_before",
+  "answer_before", "why_changed", "by_source_url", "by", "op", "at"}`.
+- **Fold rule.** A change folds at once: plan vN+1, then a checkpoint
+  (so the map moves live). Events that change nothing wait as "N new
+  contributions not in the plan yet" until the owner presses **Fold**
+  (plan vN+1 + checkpoint) or the next answer writes a plan. Every plan
+  step folds everything waiting.
+- **Notifications.** Contributions by anyone but the owner, agent replies
+  and question changes ring the owner's bell: an unread count and a list
+  ("3 new: 1 comment, 1 agent reply, 1 question change"), cleared by
+  "Mark all read".
+
+### A private copy
+
+`POST /a/<id>/copy` (the Sprite owner on any Alembic, or the owner of a
+public one) makes a NEW private Alembic with the same goal, sources (the
+captured raw files are copied, never fetched again), notes and answered
+questions; no comments. `at=before-reopen` rolls each reopened question
+back to its answer before the reopen. The copy gets new owner and
+contributor links, shown once, and the plan is carried over when there
+is one; else one plan step drafts it.
+
+### Demo seeds
+
+`seeds/demo-seeds.json` holds eight goals at different stages (sources
+only, deep in an interview, in flux, with a map, locked). Load them as
+public Alembics owned by the Sprite owner:
+
+```
+python3 scripts/load-seeds.py --env-file /home/sprite/alembic.env
+```
+
+It makes no model call (a seed with no plan keeps none), captures each
+distinct source URL raw once through Firecrawl (`--no-fetch` for fake
+pages), builds a version and an on-disk snapshot per answer, and takes
+ONE Sprite checkpoint, `seeds-loaded`. Each Alembic is written to a
+hidden folder and renamed into `data/alembics/` in one step; the running
+service adopts new folders on its next page load or poll, and the loader
+never writes `global.json`. Running it again keeps what is there (same
+`seed_id`, same Alembic, same readable id).
 
 ### URLs
 
@@ -60,9 +163,12 @@ loop, which will reopen questions when new sources change them.)
 | `/a/<id>/events` | live updates for one Alembic (SSE) |
 | `/a/<id>/sources/<file>` | a raw capture, served as sandboxed text |
 | `/a/<id>/plan/v<N>.md` | a plan version as plain text |
+| `/a/<id>/plan.md` | eject: steps in dependency order, checks, source links (download) |
+| `/a/<id>/plan.json` | eject: the plan graph and its order (download) |
 | `POST /new` | create from the page form |
-| `POST /a/<id>/answer`, `settings`, `restore`, `contributor-key`, `retry` | owner |
-| `POST /a/<id>/source`, `detail` | owner or contributor |
+| `POST /a/<id>/answer`, `settings`, `restore`, `contributor-key`, `retry`, `fold`, `read`, `node`, `interview` | owner |
+| `POST /a/<id>/source`, `detail`, `comment` | owner or contributor |
+| `POST /a/<id>/copy` | a new private copy: the Sprite owner, or the owner of a public Alembic |
 | `POST /login`, `/logout`, `/admin/poll`, `/admin/restore` | the Sprite owner |
 
 ### Keys and visibility
@@ -153,7 +259,8 @@ threads are daemons with a 60 s socket timeout.
 
 `static/style.css` is a plain, original fallback (warm paper, ink,
 copper, hand-drawn-feeling borders). The page loads a design kit from
-`static/kit/` when it is there (`pa.css`, `pa-sketch.js`, `pa-graph.js`):
+`static/kit/` or `pocket_alembic/static/kit/` when it is there (`pa.css`,
+`pa-sketch.js`, `pa-graph.js`, `pa-plan.js`):
 `window.PAGraph` draws the index graph and `window.PAPlan` the plan map;
 without them, plain lists. No external fonts, no CDN, no build step.
 
@@ -187,7 +294,11 @@ two public Alembics and one private one by mail, answers questions, and
 adds a contributor source and note, printing each owner and contributor
 link. Open http://127.0.0.1:8765/ (Sprite owner token `demo`). Options:
 `--pause` (Enter between steps, for filming), `--answers 0-3`,
-`--fail openrouter` (shows a failing connector), `--port`.
+`--fail openrouter` (shows a failing connector), `--port`, and
+`--seeds`: load the eight demo seeds with fake captures, then run the
+ripple (a private copy of the coffee cart; a friend comments that the
+market bans generators; the agent reopens IQ-03 with its reason, replies,
+and writes plan v1; the fake model is scripted for this one comment).
 
 ## Run it on a Sprite
 
@@ -324,12 +435,15 @@ pocket_alembic/  agent.py (Alembics, steps, JSON), server.py (routes, SSE),
                  page.py (HTML shells), keys.py, ids.py, bus.py (live
                  channel), migrate.py (v1 to v2), mail.py, capture.py,
                  model.py, checkpoint.py, gateway.py,
+                 plangraph.py (validate, order, walk, eject the plan),
+                 loop.py (check re-read replies), seeds.py (seed loader),
                  fakes.py (test/demo gateway), demo.py
-prompts/         plan.txt, question.txt
+prompts/         plan.txt, question.txt, reread.txt
+seeds/           demo-seeds.json (public URLs, fictional people)
 static/          style.css, pa.js (the live page); kit/ (the design kit)
 tests/           python3 -m unittest -v
 scripts/         secret-scan.sh, install-hooks.sh, demo-local.sh,
-                 discover-gateway.sh
+                 discover-gateway.sh, load-seeds.py
 data/            runtime only, never committed: global.json,
                  alembics/<id>/{state.json,sources/,plans/,snapshots/}
 ```

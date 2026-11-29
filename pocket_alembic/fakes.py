@@ -44,6 +44,36 @@ DEMO_QUESTIONS = [
 ]
 
 
+def ripple_reply(cid):
+    """The fake model's scripted re-read for the film's ripple: a comment
+    that the market bans generators reopens the coffee cart's IQ-03."""
+    return {
+        "replies": [
+            {
+                "comment": cid,
+                "text": "Thanks. That rules out the gas generator, so I reopened IQ-03"
+                " and the plan now tests a battery for 4 hours.",
+            }
+        ],
+        "changes": [
+            {
+                "op": "reopen",
+                "qid": "IQ-03",
+                "from": cid,
+                "why": "A friend says the market bans generators, so the gas generator answer no longer holds.",
+                "question": "The market bans generators. How will the cart make hot water and steam?",
+                "options": {
+                    "A": "A battery power station (about 6 kWh) with a one-group pump machine",
+                    "B": "A lever machine, with a propane kettle for hot water",
+                    "C": "Ask the market for its one shore-power hookup",
+                },
+                "pick": "A",
+                "why_pick": "It keeps drink speed; a 4-hour battery test proves the size.",
+            }
+        ],
+    }
+
+
 class FakeWorld:
     """State behind the fake gateway. Tests poke at it directly."""
 
