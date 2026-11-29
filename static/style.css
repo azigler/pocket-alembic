@@ -1,0 +1,108 @@
+/* Plain default style. Restyle freely: every section has an id. */
+body {
+  font:
+    16px / 1.5 system-ui,
+    sans-serif;
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 1rem;
+  color: #1d1d1f;
+  background: #fbfaf7;
+}
+header h1 {
+  margin-bottom: 0;
+}
+.tag {
+  margin-top: 0;
+  color: #666;
+}
+section {
+  border-top: 1px solid #ddd;
+  padding: 0.5rem 0 1rem;
+}
+h2 {
+  font-size: 1.1rem;
+}
+pre {
+  white-space: pre-wrap;
+  background: #f2f0ea;
+  padding: 0.75rem;
+  border-radius: 4px;
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid #eee;
+  vertical-align: top;
+  word-break: break-all;
+}
+#strip ul {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.conn {
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid #ccc;
+}
+.conn.ok {
+  background: #e3f4e1;
+  border-color: #6bb35f;
+}
+.conn.failing {
+  background: #fbe3e1;
+  border-color: #d0574b;
+}
+.conn.not-configured {
+  background: #eee;
+  color: #555;
+}
+.failing {
+  color: #a3352b;
+}
+.diff .add {
+  color: #1f6f2a;
+  background: #e3f4e1;
+}
+.diff .del {
+  color: #a3352b;
+  background: #fbe3e1;
+}
+.opts .picked {
+  font-weight: 600;
+}
+.answer {
+  font-weight: 600;
+}
+.waiting {
+  color: #777;
+  font-style: italic;
+}
+.outgoing {
+  border: 1px solid #e0c36b;
+  background: #fff8e0;
+  padding: 0.5rem;
+  border-radius: 4px;
+  margin-bottom: 0.5rem;
+}
+textarea {
+  width: 100%;
+  font: inherit;
+}
+form.inline {
+  display: inline;
+}
+.notice {
+  background: #fff8e0;
+  padding: 0.5rem;
+}

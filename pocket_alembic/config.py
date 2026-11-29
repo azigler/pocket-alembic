@@ -1,0 +1,90 @@
+"""Configuration: every value comes from the environment.
+
+Nothing private lives in the repo. On the Sprite, set these with the
+service's --env flag (see README). .env.example lists them with
+placeholders.
+"""
+
+import os
+from dataclasses import dataclass, field
+
+
+def _list(value):
+    return [v.strip().lower() for v in (value or "").split(",") if v.strip()]
+
+
+def _int(value, default):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+@dataclass
+class Config:
+    # Where state, captures and plans live (the Sprite disk).
+    data_dir: str = "data"
+    port: int = 8080
+
+    # Mail: the allowlist is the ONLY set of addresses the agent reads
+    # from or writes to.
+    allowlist: list = field(default_factory=list)
+    agentmail_inbox_id: str = ""
+    agentmail_webhook_secret: str = ""  # optional; see README "Intake"
+
+    # Sprites gateway. Each connector is a provider key + a connection id.
+    gateway_base: str = "https://api.sprites.dev/v1/gateway"
+    agentmail_conn: str = ""
+    firecrawl_conn: str = ""
+    openrouter_conn: str = ""
+    # Provider path prefixes after the connection id. UNVERIFIED for
+    # AgentMail and OpenRouter until the live Sprite test; see README.
+    agentmail_prefix: str = "/v0"
+    openrouter_prefix: str = "/api/v1"
+    firecrawl_prefix: str = ""
+
+    # Model.
+    openrouter_model: str = "openai/gpt-4o-mini"
+    max_tokens: int = 1200
+
+    # Interview.
+    max_questions: int = 3
+    max_links: int = 5
+
+    # Page: the POST actions need this token (a login sets a cookie).
+    admin_token: str = ""
+
+    # Checkpoints: "sprite" (the in-Sprite management socket) or "fake".
+    checkpoint_backend: str = "sprite"
+    sprite_socket: str = "/.sprite/api.sock"
+
+    # Intake polling, in seconds (0 = off).
+    poll_seconds: int = 30
+
+    @classmethod
+    def from_env(cls, env=None):
+        e = os.environ if env is None else env
+        return cls(
+            data_dir=e.get("ALEMBIC_DATA_DIR", "data"),
+            port=_int(e.get("PORT"), 8080),
+            allowlist=_list(e.get("ALEMBIC_ALLOWLIST")),
+            agentmail_inbox_id=e.get("AGENTMAIL_INBOX_ID", ""),
+            agentmail_webhook_secret=e.get("AGENTMAIL_WEBHOOK_SECRET", ""),
+            gateway_base=e.get(
+                "SPRITES_GATEWAY_BASE", "https://api.sprites.dev/v1/gateway"
+            ).rstrip("/"),
+            agentmail_conn=e.get("AGENTMAIL_CONNECTION_ID", ""),
+            firecrawl_conn=e.get("FIRECRAWL_CONNECTION_ID", ""),
+            openrouter_conn=e.get("OPENROUTER_CONNECTION_ID", ""),
+            agentmail_prefix=e.get("AGENTMAIL_PATH_PREFIX", "/v0"),
+            openrouter_prefix=e.get("OPENROUTER_PATH_PREFIX", "/api/v1"),
+            firecrawl_prefix=e.get("FIRECRAWL_PATH_PREFIX", ""),
+            openrouter_model=e.get("OPENROUTER_MODEL", "openai/gpt-4o-mini"),
+            max_tokens=_int(e.get("OPENROUTER_MAX_TOKENS"), 1200),
+            max_questions=_int(e.get("ALEMBIC_MAX_QUESTIONS"), 3),
+            max_links=_int(e.get("ALEMBIC_MAX_LINKS"), 5),
+            admin_token=e.get("ALEMBIC_ADMIN_TOKEN", ""),
+            checkpoint_backend=e.get("ALEMBIC_CHECKPOINTS", "sprite"),
+            sprite_socket=e.get("SPRITE_API_SOCKET", "/.sprite/api.sock"),
+            poll_seconds=_int(e.get("ALEMBIC_POLL_SECONDS"), 30),
+        )
