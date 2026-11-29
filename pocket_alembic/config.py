@@ -94,6 +94,9 @@ class Config:
     # and the page form. Over a cap, a sender gets one polite reply a day.
     goals_per_sender_day: int = 3
     goals_per_day: int = 50
+    # Percent of each daily model and checkpoint total kept for the Sprite
+    # owner's own Alembics (visitor-made ones stop at the total minus it).
+    owner_reserve_pct: int = 20
     # New Alembics from the page form, per client IP per UTC day (the IP
     # as client_ip_header below says).
     page_goals_per_ip_day: int = 3
@@ -171,6 +174,7 @@ class Config:
             poll_seconds=_int(e.get("ALEMBIC_POLL_SECONDS"), 30),
             goals_per_sender_day=_int(e.get("ALEMBIC_GOALS_PER_SENDER_DAY"), 3),
             goals_per_day=_int(e.get("ALEMBIC_GOALS_PER_DAY"), 50),
+            owner_reserve_pct=_int(e.get("ALEMBIC_OWNER_RESERVE_PCT"), 20),
             page_goals_per_ip_day=_int(
                 e.get("ALEMBIC_PAGE_GOALS_PER_IP_DAY"), 3
             ),

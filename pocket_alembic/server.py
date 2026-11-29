@@ -265,7 +265,7 @@ def make_handler(app):
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Referrer-Policy", "same-origin")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -301,7 +301,7 @@ def make_handler(app):
         def _redirect(self, where="/", extra=None):
             self.send_response(303)
             self.send_header("Location", where)
-            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Referrer-Policy", "same-origin")
             self.send_header("Cache-Control", "no-store")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
@@ -362,7 +362,7 @@ def make_handler(app):
                 return False
             origin = self.headers.get("Origin")
             if origin == "null":
-                # Our pages send Referrer-Policy: no-referrer, so a browser's
+                # Our pages sent Referrer-Policy: no-referrer (now same-origin), so a browser's
                 # plain form POST carries "Origin: null" (Fetch spec). The
                 # browser's own Sec-Fetch-Site, which page script cannot set,
                 # then says whether the form was ours (seen live 11-29: the
@@ -687,7 +687,12 @@ def make_handler(app):
             links = mailmod.extract_links(
                 form.get("links", "") + "\n" + idea, app.cfg.max_links
             )
-            ok, why = agent.page_create_ok(self._client_ip())
+            # The Sprite owner is never capped on the Start form (as on copy).
+            ok, why = (
+                (True, "")
+                if app.is_admin(self.headers)
+                else agent.page_create_ok(self._client_ip())
+            )
             if not ok:
                 return self._html(
                     429, page.render_message("Over today's limit", cap_message(why))
@@ -779,12 +784,10 @@ def make_handler(app):
                     nid, okey, ckey = agent.copy_private(
                         aid, form.get("at") or "current"
                     )
+                    # 303 to the copy, like /new: a reload never copies twice;
+                    # the copy's page shows its links once.
                     cookie = f"pa_{nid}={okey}; Path=/a; HttpOnly; SameSite=Lax; Max-Age=31536000{self._secure()}"
-                    return self._html(
-                        200,
-                        page.render_copy(agent, aid, nid, okey, ckey),
-                        {"Set-Cookie": cookie},
-                    )
+                    return self._redirect(f"/a/{nid}", {"Set-Cookie": cookie})
                 elif action == "settings":
                     if form.get("visibility"):
                         agent.set_visibility(aid, form["visibility"])

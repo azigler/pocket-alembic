@@ -262,9 +262,9 @@ class RippleLive(ServerCase):
         )
         src = out["coffee-cart-launch"][0]
         admin = {"Cookie": f"alembic_admin={self.app.cookie_value()}"}
-        status, html, h = self.post(
-            f"/a/{src}/copy", {"at": "before-reopen"}, admin
-        )
+        resp = self.post(f"/a/{src}/copy", {"at": "before-reopen"}, admin)
+        h = resp[2]
+        status, html, _ = self.follow(resp)
         self.assertEqual(status, 200)
         nid, _ok = re.search(
             r"/a/([a-z]+-[a-z]+-\d+)\?k=([A-Za-z0-9_-]+)", html

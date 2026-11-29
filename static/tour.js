@@ -199,7 +199,10 @@
     opener.setAttribute('aria-expanded', 'false');
     opener.addEventListener('click', open);
   }
-  if (!seen()) {
+  // Open by itself only on the first visit of a new Alembic (its one-time
+  // keys are on the page), so the Sprite owner browsing seeds is not
+  // interrupted; the Tour link opens it any time.
+  if (!seen() && document.getElementById('keys')) {
     // Let the page draw its first render before the tip box arrives.
     window.setTimeout(open, 700);
   }

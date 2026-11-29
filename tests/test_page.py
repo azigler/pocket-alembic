@@ -69,6 +69,13 @@ class ServerCase(AgentCase):
         self.httpd.server_close()
         super().tearDown()
 
+    def follow(self, resp):
+        """A copy or create answers 303 + the owner cookie: follow it."""
+        status, _, h = resp
+        self.assertEqual(status, 303)
+        cookie = h["Set-Cookie"].split(";")[0]
+        return self.get(h["Location"], {"Cookie": cookie})
+
     def get(self, path, headers=None):
         req = urllib.request.Request(self.url + path, headers=headers or {})
         try:
@@ -293,8 +300,8 @@ class Create(ServerCase):
 
     def test_per_ip_cap_uses_the_forwarded_last_hop(self):
         self.agent.cfg.page_goals_per_ip_day = 2
-        a = {"X-Forwarded-For": "2001:db8::1, 2001:db8::99"}
-        b = {"X-Forwarded-For": "2001:db8::2"}
+        a = {"X-Forwarded-For": "2001:db8::1, 2001:db8:99::99"}
+        b = {"X-Forwarded-For": "2001:db8:2::2"}
         self.assertEqual(self.post("/new", {"idea": "one"}, a)[0], 303)
         self.assertEqual(self.post("/new", {"idea": "two"}, a)[0], 303)
         self.assertEqual(self.post("/new", {"idea": "three"}, a)[0], 429)
@@ -307,7 +314,7 @@ class Create(ServerCase):
         self.assertEqual(self.post("/new", {"idea": "one"})[0], 303)
         self.assertEqual(
             self.post(
-                "/new", {"idea": "two"}, {"X-Forwarded-For": "2001:db8::5"}
+                "/new", {"idea": "two"}, {"X-Forwarded-For": "2001:db8:5::5"}
             )[0],
             429,
         )
@@ -564,7 +571,7 @@ class TryItYourself(ServerCase):
         aid, _, _ = self.create(visibility="public")
         status, html, _ = self.get(f"/a/{aid}")
         self.assertIn("Try this one yourself", html)
-        status, html, _ = self.post(f"/a/{aid}/copy", {"at": "current"})
+        status, html, _ = self.follow(self.post(f"/a/{aid}/copy", {"at": "current"}))
         self.assertEqual(status, 200, html[:200])
         new = [n for n in self.agent.alembics if n != aid]
         self.assertEqual(len(new), 1)
@@ -580,13 +587,13 @@ class TryItYourself(ServerCase):
     def test_visitor_copies_share_the_daily_create_cap(self):
         self.agent.cfg.page_goals_per_ip_day = 1
         aid, _, _ = self.create(visibility="public")
-        self.assertEqual(self.post(f"/a/{aid}/copy", {"at": "current"})[0], 200)
+        self.assertEqual(self.post(f"/a/{aid}/copy", {"at": "current"})[0], 303)
         self.assertEqual(self.post(f"/a/{aid}/copy", {"at": "current"})[0], 429)
 
     def test_a_locked_public_alembic_can_be_copied(self):
         aid, _, _ = self.create(visibility="public")
         self.agent.set_locked(aid, True)
-        self.assertEqual(self.post(f"/a/{aid}/copy", {"at": "current"})[0], 200)
+        self.assertEqual(self.post(f"/a/{aid}/copy", {"at": "current"})[0], 303)
 
     def test_owner_still_sees_make_a_private_copy(self):
         aid, okey, _ = self.create(visibility="public")
@@ -735,7 +742,7 @@ class HoneyCraneFixes(ServerCase):
 
     def test_shown_keys_have_copy_buttons(self):
         aid, _, _ = self.create(visibility="public")
-        status, html, _ = self.post(f"/a/{aid}/copy", {"at": "current"})
+        status, html, _ = self.follow(self.post(f"/a/{aid}/copy", {"at": "current"}))
         self.assertEqual(status, 200)
         self.assertEqual(html.count('class="pa-btn pa-small pa-copy-key"'), 2)
 

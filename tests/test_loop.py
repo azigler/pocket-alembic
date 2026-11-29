@@ -273,13 +273,13 @@ class CopyRoute(ServerCase):
         contrib = self.key_cookie(priv, pck)
         self.assertEqual(self.post(f"/a/{priv}/copy", {}, owner_priv)[0], 403)
         self.assertEqual(self.post(f"/a/{priv}/copy", {}, contrib)[0], 403)
-        status, html, _ = self.post(
-            f"/a/{pub}/copy", {}, self.key_cookie(pub, uok)
+        status, html, _ = self.follow(
+            self.post(f"/a/{pub}/copy", {}, self.key_cookie(pub, uok))
         )
         self.assertEqual(status, 200)
         self.assertIn("shown once", html)
         admin = {"Cookie": f"alembic_admin={self.app.cookie_value()}"}
-        self.assertEqual(self.post(f"/a/{priv}/copy", {}, admin)[0], 200)
+        self.assertEqual(self.post(f"/a/{priv}/copy", {}, admin)[0], 303)
         copies = [
             a for a in self.agent.alembics.values() if a.get("copied_from")
         ]

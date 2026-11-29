@@ -186,14 +186,42 @@ def parse_answer(text, options, pick):
     return None, (text or "").strip()
 
 
+def ip_bucket(ip):
+    """The per-visitor cap's key: an IPv4 address as is, an IPv6 address by
+    its /64 (one home or phone gets a whole /64, so a new address per
+    request must not mean a new share of the cap)."""
+    import ipaddress
+
+    try:
+        addr = ipaddress.ip_address((ip or "").strip())
+    except ValueError:
+        return (ip or "").strip()
+    if addr.version == 6:
+        if addr.ipv4_mapped:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return str(addr)
+
+
 def validate_question(q):
     if not isinstance(q, dict):
         raise ValueError("question is not an object")
     if q.get("done"):
         return {"done": True}
+    raw = q.get("options") or {}
+    if isinstance(raw, list):  # ["text", ...] or [{"letter", "text"}, ...]
+        conv = {}
+        for i, o in enumerate(raw[:3]):
+            if isinstance(o, dict):
+                conv[str(o.get("letter") or "ABC"[i])] = o.get("text", "")
+            else:
+                conv["ABC"[i]] = o
+        raw = conv
+    if not isinstance(raw, dict):
+        raise ValueError("question options are not a list or an object")
     opts = {
-        k.upper(): str(v).strip()
-        for k, v in (q.get("options") or {}).items()
+        str(k).strip().upper()[:1]: str(v).strip()
+        for k, v in raw.items()
         if str(v).strip()
     }
     opts = {k: v[:300] for k, v in opts.items() if k in ("A", "B", "C")}
@@ -589,6 +617,9 @@ class Agent:
             )
             ok, ck = keys.new_key(), keys.new_key()
             a["owner_digest"] = self._digest(nid, "owner", ok)
+            # Shown once on the copy's first owner visit, like a new Alembic.
+            a["sealed_contributor"] = keys.seal(ok, nid, ck)
+            a["reveal"] = True
             a["contributor_digest"] = self._digest(nid, "contributor", ck)
             a["direction"] = src.get("direction", "")
             a["copied_from"] = aid
@@ -603,12 +634,12 @@ class Agent:
                 if q2.get("status") == "answered":
                     qs.append(json.loads(json.dumps(q2)))
             a["questions"] = qs
+            # The source's own cap, never shrunk to the answers so far (a
+            # mid-interview copy must keep asking); None = the default cap.
             a["max_questions"] = (
-                max(
-                    self._max_questions(src) if src.get("max_questions") else 0,
-                    len(qs),
-                )
-                or None
+                max(self._max_questions(src), len(qs))
+                if src.get("max_questions")
+                else None
             )
             text = self.plan_text(aid, src["plan_version"])
             if text and src["plan_graph"]["nodes"]:
@@ -695,7 +726,13 @@ class Agent:
                 b["day"] = utc_day()
             c = b.setdefault(kind, {"total": 0, "by_alembic": {}})
             per = c["by_alembic"].get(a["id"], 0)
-            if c["total"] >= total_cap or per >= per_cap:
+            # A reserve of the day's total stays for the Sprite owner's own
+            # Alembics (the seeds; no owner key), so visitors can never pause
+            # the demo for everyone.
+            limit = total_cap
+            if a.get("owner_digest"):
+                limit = total_cap - (total_cap * self.cfg.owner_reserve_pct) // 100
+            if c["total"] >= limit or per >= per_cap:
                 raise BudgetPaused(kind)
             if take:
                 c["total"] += 1
@@ -714,7 +751,7 @@ class Agent:
 
     def page_create_ok(self, ip):
         return self._count_goal(
-            "ip", ip or "unknown", self.cfg.page_goals_per_ip_day
+            "ip", ip_bucket(ip) or "unknown", self.cfg.page_goals_per_ip_day
         )
 
     # --- mail intake -----------------------------------------------------
@@ -828,7 +865,13 @@ class Agent:
         if not self.cfg.intake_on or not self.mail.configured:
             self.resume_all()
             return 0
-        items = self.mail.list_received()
+        try:
+            items = self.mail.list_received()
+        except Exception:
+            # Mail down must not stop stuck steps and budget-paused Alembics
+            # from resuming on their own.
+            self.resume_all()
+            raise
         new = [
             m
             for m in reversed(items)
@@ -1404,12 +1447,10 @@ class Agent:
                         self.log("a step was dropped: its Alembic was locked")
                         self.save_global()
                     return
-                except (
-                    GatewayError,
-                    CheckpointError,
-                    ValueError,
-                    OSError,
-                ) as e:
+                except Exception as e:  # any failure is a counted try
+                    # (a model reply in an odd shape once raised an uncaught
+                    # error here and looped the step forever, spending a
+                    # model call per poll; now it ends stuck like any other)
                     with self.lock:
                         a["attempts"] += 1
                         self.log(

@@ -162,9 +162,9 @@ class ClientIp(ServerCase):
     def test_platform_header_wins_when_configured(self):
         self.agent.cfg.page_goals_per_ip_day = 1
         self.app.cfg.client_ip_header = "Fly-Client-IP"
-        h1 = {"Fly-Client-IP": "2001:db8::8", "X-Forwarded-For": "2001:db8::a1"}
-        h2 = {"Fly-Client-IP": "2001:db8::8", "X-Forwarded-For": "2001:db8::a2"}
-        h3 = {"Fly-Client-IP": "2001:db8::9", "X-Forwarded-For": "2001:db8::a2"}
+        h1 = {"Fly-Client-IP": "2001:db8:8::8", "X-Forwarded-For": "2001:db8::a1"}
+        h2 = {"Fly-Client-IP": "2001:db8:8::8", "X-Forwarded-For": "2001:db8::a2"}
+        h3 = {"Fly-Client-IP": "2001:db8:9::9", "X-Forwarded-For": "2001:db8::a2"}
         self.assertEqual(self.post("/new", {"idea": "one"}, h1)[0], 303)
         self.assertEqual(self.post("/new", {"idea": "two"}, h2)[0], 429)
         self.assertEqual(self.post("/new", {"idea": "three"}, h3)[0], 303)
@@ -177,9 +177,9 @@ class TrustedProxyHops(ServerCase):
         self.agent.cfg.page_goals_per_ip_day = 1
         self.app.cfg.trusted_proxy_hops = 2
         proxies = ", 2001:db8::e1, 2001:db8::e2"
-        a = {"X-Forwarded-For": "2001:db8::a" + proxies}
-        b = {"X-Forwarded-For": "2001:db8::b" + proxies}
-        forged = {"X-Forwarded-For": "2001:db8::f, 2001:db8::a" + proxies}
+        a = {"X-Forwarded-For": "2001:db8:a::a" + proxies}
+        b = {"X-Forwarded-For": "2001:db8:b::b" + proxies}
+        forged = {"X-Forwarded-For": "2001:db8:f::f, 2001:db8:a::a" + proxies}
         self.assertEqual(self.post("/new", {"idea": "one"}, a)[0], 303)
         self.assertEqual(self.post("/new", {"idea": "two"}, b)[0], 303)
         self.assertEqual(self.post("/new", {"idea": "three"}, forged)[0], 429)
@@ -652,3 +652,67 @@ class ModelResilience(AgentCase):
         from pocket_alembic import agent as agentmod
 
         self.assertEqual(agentmod.STUCK_RETRY_SECONDS, 90)
+
+
+class FableReview1129(AgentCase):
+    """Fable's review of 0bbea9b..be6cbe9 (11-29)."""
+
+    def test_options_as_a_list_parse(self):
+        from pocket_alembic.agent import validate_question
+
+        q = validate_question({"question": "Which?", "options": ["one", "two"], "pick": "B"})
+        self.assertEqual(q["options"], {"A": "one", "B": "two"})
+        q = validate_question({"question": "Which?", "options": [{"letter": "A", "text": "x"}, {"letter": "B", "text": "y"}]})
+        self.assertEqual(sorted(q["options"]), ["A", "B"])
+        with self.assertRaises(ValueError):
+            validate_question({"question": "Which?", "options": "A or B"})
+
+    def test_an_odd_failure_ends_stuck_not_looping(self):
+        aid, _, _ = self.create(visibility="private")
+        a = self.agent.alembics[aid]
+        a["pending"] = ["ask"]
+        a["stuck"] = ""
+        a["attempts"] = 0
+        orig = self.agent._step_ask
+
+        def boom(x):
+            raise AttributeError("odd reply shape")
+
+        self.agent._step_ask = boom
+        try:
+            self.agent.run_pending(aid)
+        finally:
+            self.agent._step_ask = orig
+        self.assertEqual(a["stuck"], "ask")
+
+    def test_visitor_alembics_leave_a_reserve_for_the_owner(self):
+        from pocket_alembic.agent import BudgetPaused
+
+        self.cfg.model_calls_per_day = 10
+        self.cfg.owner_reserve_pct = 20
+        aid, _, _ = self.create(visibility="private")
+        v = self.agent.alembics[aid]
+        b = self.agent.g.setdefault("budget", {})
+        b.clear()
+        from pocket_alembic.agent import utc_day
+
+        b.update({"day": utc_day(), "model": {"total": 8, "by_alembic": {}}})
+        with self.assertRaises(BudgetPaused):
+            self.agent._spend(v, "model")
+        owner_made = dict(v, owner_digest=None, id="seed-like-1")
+        self.agent._spend(owner_made, "model")  # the reserve is the owner's
+
+    def test_ipv6_keys_on_its_64_and_ipv4_as_is(self):
+        from pocket_alembic.agent import ip_bucket
+
+        self.assertEqual(ip_bucket("2001:db8::1"), ip_bucket("2001:db8::ffff"))
+        self.assertNotEqual(ip_bucket("2001:db8::1"), ip_bucket("2001:db8:1::1"))
+        self.assertEqual(ip_bucket("192.0.2.4"), "192.0.2.4")
+        self.assertEqual(ip_bucket("::ffff:192.0.2.9"), "192.0.2.9")
+
+    def test_a_copy_keeps_asking(self):
+        aid, _, _ = self.create(visibility="public")
+        self.agent.alembics[aid]["max_questions"] = None
+        nid, _, _ = self.agent.copy_private(aid, "current")
+        self.assertIsNone(self.agent.alembics[nid]["max_questions"])
+        self.assertTrue(self.agent.alembics[nid].get("reveal"))
