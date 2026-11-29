@@ -146,7 +146,7 @@ class ClientIp(ServerCase):
             self.post(
                 "/new",
                 {"idea": f"idea {n}"},
-                {"X-Forwarded-For": f"198.51.100.{n}, 203.0.113.7"},
+                {"X-Forwarded-For": f"2001:db8::1:{n}, 2001:db8::7"},
             )[0]
             for n in range(1, 5)
         ]
@@ -155,9 +155,9 @@ class ClientIp(ServerCase):
     def test_platform_header_wins_when_configured(self):
         self.agent.cfg.page_goals_per_ip_day = 1
         self.app.cfg.client_ip_header = "Fly-Client-IP"
-        h1 = {"Fly-Client-IP": "203.0.113.8", "X-Forwarded-For": "198.51.100.1"}
-        h2 = {"Fly-Client-IP": "203.0.113.8", "X-Forwarded-For": "198.51.100.2"}
-        h3 = {"Fly-Client-IP": "203.0.113.9", "X-Forwarded-For": "198.51.100.2"}
+        h1 = {"Fly-Client-IP": "2001:db8::8", "X-Forwarded-For": "2001:db8::a1"}
+        h2 = {"Fly-Client-IP": "2001:db8::8", "X-Forwarded-For": "2001:db8::a2"}
+        h3 = {"Fly-Client-IP": "2001:db8::9", "X-Forwarded-For": "2001:db8::a2"}
         self.assertEqual(self.post("/new", {"idea": "one"}, h1)[0], 303)
         self.assertEqual(self.post("/new", {"idea": "two"}, h2)[0], 429)
         self.assertEqual(self.post("/new", {"idea": "three"}, h3)[0], 303)
