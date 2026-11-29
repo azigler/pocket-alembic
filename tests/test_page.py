@@ -674,3 +674,20 @@ class LastMile(ServerCase):
         self.assertEqual((s1, s2), (404, 404))
         self.assertIn("text/html", h1.get("Content-Type", ""))
         self.assertEqual(b1, b2)
+
+
+class CapMessages(ServerCase):
+    """Lab 11-29: the copy route's cap message read like the global cap."""
+
+    def test_copy_over_the_per_visitor_cap_names_the_visitor_share(self):
+        self.agent.cfg.page_goals_per_ip_day = 0
+        aid, _, _ = self.create(visibility="public")
+        status, html, _ = self.post(f"/a/{aid}/copy", {"at": "current"})
+        self.assertEqual(status, 429)
+        self.assertIn("from this network", html)
+
+    def test_global_cap_says_the_sprite_limit(self):
+        self.agent.cfg.goals_per_day = 0
+        status, html, _ = self.post("/new", {"idea": "Plan a picnic."})
+        self.assertEqual(status, 429)
+        self.assertIn("This Sprite has made today", html)

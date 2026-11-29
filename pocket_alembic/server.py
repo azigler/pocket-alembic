@@ -54,6 +54,19 @@ SOURCE_NAME = re.compile(r"^\d+-[a-z0-9-]+\.(html|md)$")
 KIT_NAME = re.compile(
     r"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.(css|js|svg|png|jpg|webp|woff2|woff|ttf|otf|json|html|txt)$"
 )
+def cap_message(why):
+    """Say which daily cap stopped a new Alembic (Start form or copy)."""
+    if why == "day":
+        return (
+            "This Sprite has made today's limit of new Alembics. "
+            "Try again tomorrow (the day turns at 00:00 UTC)."
+        )
+    return (
+        "You have made today's share of new Alembics from this network. "
+        "Try again tomorrow (the day turns at 00:00 UTC)."
+    )
+
+
 # Favicon set and the link-preview image, served at the paths browsers and
 # crawlers ask for.
 BRAND_FILES = {
@@ -670,13 +683,8 @@ def make_handler(app):
             )
             ok, why = agent.page_create_ok(self._client_ip())
             if not ok:
-                msg = (
-                    "Today's limit of new Alembics on this Sprite is reached. Try again tomorrow (UTC)."
-                    if why == "day"
-                    else "You have started today's share of Alembics. Try again tomorrow (UTC)."
-                )
                 return self._html(
-                    429, page.render_message("Over today's limit", msg)
+                    429, page.render_message("Over today's limit", cap_message(why))
                 )
             vis = "public" if form.get("visibility") == "public" else "private"
             try:
@@ -754,13 +762,12 @@ def make_handler(app):
                     )
                 elif action == "copy":
                     if not admin:
-                        ok, _why = agent.page_create_ok(self._client_ip())
+                        ok, why = agent.page_create_ok(self._client_ip())
                         if not ok:
                             return self._html(
                                 429,
                                 page.render_message(
-                                    "Over today's limit",
-                                    "Today's share of new Alembics is used. Try again tomorrow (UTC).",
+                                    "Over today's limit", cap_message(why)
                                 ),
                             )
                     nid, okey, ckey = agent.copy_private(
