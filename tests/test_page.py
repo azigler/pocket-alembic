@@ -537,3 +537,22 @@ class Webhook(ServerCase):
         self.assertEqual(
             [a["title"] for a in self.agent.alembics.values()], ["Goal: signed"]
         )
+
+
+class ViewerHint(ServerCase):
+    """Zig 11-29: a visitor must see how notes get onto an Alembic."""
+
+    def test_viewer_sees_the_hint_and_no_forms(self):
+        aid, okey, ckey = self.create(visibility="public")
+        status, html, _ = self.get(f"/a/{aid}")
+        self.assertEqual(status, 200)
+        self.assertIn("pa-viewer-hint", html)
+        self.assertIn('href="/#start"', html)
+        self.assertNotIn("Add a note", html)
+
+    def test_owner_sees_the_forms_and_no_hint(self):
+        aid, okey, ckey = self.create(visibility="public")
+        status, html, _ = self.get(f"/a/{aid}", {"Cookie": f"pa_{aid}={okey}"})
+        self.assertEqual(status, 200)
+        self.assertIn("Add a note", html)
+        self.assertNotIn("pa-viewer-hint", html)

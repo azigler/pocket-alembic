@@ -399,6 +399,14 @@ def render_alembic(agent, aid, role, reveal=None, admin=False):
             '<button class="pa-btn">Add note</button></form>'
             '<p class="pa-hint">New sources and notes feed the next plan version.</p>'
         )
+    else:
+        # A viewer sees other people's notes and comments; say how they got
+        # there, and that a new Alembic of their own can do the same.
+        out.append(
+            '<p class="pa-hint pa-viewer-hint">Notes, sources and comments come from people '
+            "holding this Alembic's link. "
+            '<a href="/#start">Start your own</a> to add them.</p>'
+        )
     out.append("</section>")
     out.append(
         '<section id="interview" class="pa-card"><h2>Interview</h2>'
