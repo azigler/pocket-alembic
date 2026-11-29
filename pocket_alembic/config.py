@@ -70,6 +70,9 @@ class Config:
 
     # Model.
     openrouter_model: str = "openai/gpt-4o-mini"
+    # Tried in order when the first model's provider errors (OpenRouter
+    # "models" fallback routing). Empty = no fallback.
+    openrouter_fallbacks: list = field(default_factory=list)
     max_tokens: int = 1200
 
     # Interview.
@@ -156,6 +159,9 @@ class Config:
             openrouter_prefix=e.get("OPENROUTER_PATH_PREFIX", "/v1"),
             firecrawl_prefix=e.get("FIRECRAWL_PATH_PREFIX", ""),
             openrouter_model=e.get("OPENROUTER_MODEL", "openai/gpt-4o-mini"),
+            openrouter_fallbacks=_list(
+                e.get("OPENROUTER_FALLBACK_MODELS", "openai/gpt-4.1-mini")
+            ),
             max_tokens=_int(e.get("OPENROUTER_MAX_TOKENS"), 1200),
             max_questions=_int(e.get("ALEMBIC_MAX_QUESTIONS"), 3),
             max_links=_int(e.get("ALEMBIC_MAX_LINKS"), 5),

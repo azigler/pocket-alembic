@@ -609,3 +609,46 @@ class LoginBackoff(ServerCase):
         self.app._failed_logins["2001:db8::51"]["until"] = 0
         self.assertEqual(self.post("/login", {"token": ADMIN}, me)[0], 303)
         self.assertNotIn("2001:db8::51", self.app._failed_logins)
+
+
+class ModelResilience(AgentCase):
+    """Seen live 11-29: three transient gateway errors on one reread, then a
+    5-minute stall. Now: OpenRouter model fallbacks, the HTTP status in the
+    failure line, and a 90 s stuck retry."""
+
+    def test_request_carries_the_fallback_models(self):
+        from pocket_alembic.model import Model
+
+        sent = {}
+
+        class Conn:
+            configured = True
+
+            def request(self, method, path, body=None, **kw):
+                sent.update(body or {})
+                return 200, {"choices": [{"message": {"content": "ok"}}]}
+
+        m = Model(Conn(), "openai/gpt-4o-mini", 100, ["openai/gpt-4.1-mini"])
+        self.assertEqual(m.complete("hi"), "ok")
+        self.assertEqual(sent["model"], "openai/gpt-4o-mini")
+        self.assertEqual(sent["models"], ["openai/gpt-4o-mini", "openai/gpt-4.1-mini"])
+        sent.clear()
+        Model(Conn(), "openai/gpt-4o-mini", 100).complete("hi")
+        self.assertNotIn("models", sent)
+
+    def test_default_config_has_one_fallback(self):
+        self.assertEqual(self.cfg.openrouter_fallbacks, ["openai/gpt-4.1-mini"])
+
+    def test_failure_line_names_the_http_status(self):
+        self.world.fail.add("openrouter")
+        aid, _, _ = self.create(visibility="private")
+        self.agent.run_pending(aid)
+        texts = [e["text"] for e in self.agent.events_for(aid)] if hasattr(self.agent, "events_for") else [
+            e["text"] for e in self.agent.alembics[aid].get("events", [])
+        ]
+        self.assertTrue(any("failed (try" in t and "HTTP 503" in t for t in texts), texts[-5:])
+
+    def test_stuck_retry_is_ninety_seconds(self):
+        from pocket_alembic import agent as agentmod
+
+        self.assertEqual(agentmod.STUCK_RETRY_SECONDS, 90)

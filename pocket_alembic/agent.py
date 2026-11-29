@@ -60,7 +60,7 @@ SOURCE_CHARS = SOURCE_MAX  # one source's text in a plan prompt
 TEXT_MAX = 2000
 NAME_MAX = 40
 STEPS = ("capture", "plan", "checkpoint", "ask")
-STUCK_RETRY_SECONDS = 300
+STUCK_RETRY_SECONDS = 90
 PLAN_TOKENS = 2400
 COMMENT_MAX = 1000
 COMMENT_TARGETS = ("source", "question", "node")
@@ -1407,7 +1407,12 @@ class Agent:
                     with self.lock:
                         a["attempts"] += 1
                         self.log(
-                            f"step {step} failed (try {a['attempts']}): {type(e).__name__}",
+                            f"step {step} failed (try {a['attempts']}): {type(e).__name__}"
+                            + (
+                                f" HTTP {e.status}"
+                                if getattr(e, "status", None)
+                                else ""
+                            ),
                             aid,
                         )
                         if a["attempts"] >= MAX_ATTEMPTS:

@@ -109,10 +109,13 @@ def first_json_object(text):
 
 
 class Model:
-    def __init__(self, connector, model_id, max_tokens=1200):
+    def __init__(self, connector, model_id, max_tokens=1200, fallbacks=()):
         self.c = connector
         self.model_id = model_id
         self.max_tokens = max_tokens
+        # OpenRouter model fallbacks: when the first model's provider errors,
+        # OpenRouter tries the next one in "models" within the same request.
+        self.fallbacks = [m for m in fallbacks if m and m != model_id]
 
     @property
     def configured(self):
@@ -134,11 +137,18 @@ class Model:
         _, data = self.c.request(
             "POST",
             "/chat/completions",
-            body={
-                "model": self.model_id,
-                "max_tokens": max_tokens or self.max_tokens,
-                "messages": [{"role": "user", "content": prompt}],
-            },
+            body=dict(
+                {
+                    "model": self.model_id,
+                    "max_tokens": max_tokens or self.max_tokens,
+                    "messages": [{"role": "user", "content": prompt}],
+                },
+                **(
+                    {"models": [self.model_id, *self.fallbacks]}
+                    if self.fallbacks
+                    else {}
+                ),
+            ),
             timeout=110,
         )
         try:

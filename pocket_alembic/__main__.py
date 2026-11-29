@@ -41,6 +41,7 @@ def build(cfg, page_url=""):
         ),
         cfg.openrouter_model,
         cfg.max_tokens,
+        cfg.openrouter_fallbacks,
     )
     cps = checkpoint.make(cfg)
     agent = Agent(cfg, mail, cap, model, cps, page_url=page_url)
