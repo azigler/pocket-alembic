@@ -727,3 +727,9 @@ html:root {
 .pa-q-thread {
   margin-top: 0.4rem;
 }
+html body .pa-comment .pa-comment-at.pa-comment-at {
+  color: var(--pa-ink-soft, #4a5070);
+}
+html body .pa-pick-tag.pa-pick-tag {
+  color: #17604a;
+}
