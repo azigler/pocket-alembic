@@ -161,3 +161,21 @@ class ClientIp(ServerCase):
         self.assertEqual(self.post("/new", {"idea": "one"}, h1)[0], 303)
         self.assertEqual(self.post("/new", {"idea": "two"}, h2)[0], 429)
         self.assertEqual(self.post("/new", {"idea": "three"}, h3)[0], 303)
+
+
+class PublicFeed(AgentCase):
+    def test_private_alembic_events_are_skipped_entirely(self):
+        pub, _, _ = self.create(visibility="public", idea="Public plan.")
+        priv, _, _ = self.create(visibility="private", idea="Private plan.")
+        self.answer(priv, letter="A")
+        self.agent.log("a line with no Alembic")
+        feed = self.agent.public_events(limit=80)
+        self.assertTrue(feed)
+        for ev in feed:
+            self.assertIn(ev["who"], (pub, ""))
+            self.assertNotIn("private", ev["who"])
+            self.assertNotIn(priv, ev["text"])
+        self.assertTrue(any(ev["who"] == pub for ev in feed))
+        self.assertTrue(any(ev["who"] == "" for ev in feed))
+        n_priv = sum(1 for e in self.agent.g["events"] if e.get("aid") == priv)
+        self.assertGreater(n_priv, 0)

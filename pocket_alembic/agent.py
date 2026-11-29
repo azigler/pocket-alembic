@@ -413,7 +413,9 @@ class Agent:
                 del ev[:-50]
 
     def public_events(self, limit=20):
-        """Activity for the index: a private Alembic's id is never shown."""
+        """Activity for the index: public Alembics and Sprite-wide lines
+        only. A private (or gone) Alembic's events are skipped entirely:
+        no masked row, so no topic, step id or time of it shows."""
         out = []
         with self.lock:
             private = [
@@ -421,17 +423,17 @@ class Agent:
                 for i, a in self.alembics.items()
                 if a["visibility"] != "public"
             ]
-            for ev in reversed(self.g["events"][-limit:]):
+            for ev in reversed(self.g["events"]):
+                if len(out) >= limit:
+                    break
                 aid = ev.get("aid")
                 a = self.alembics.get(aid) if aid else None
                 if aid and not (a and a["visibility"] == "public"):
-                    label = "a private Alembic"
-                else:
-                    label = aid or ""
+                    continue
                 text = ev["text"]
                 for pid in private:  # belt and braces: no private id in a line
                     text = text.replace(pid, "a private Alembic")
-                out.append({"at": ev["at"], "text": text, "who": label})
+                out.append({"at": ev["at"], "text": text, "who": aid or ""})
         return out
 
     def plan_text(self, aid, n):
