@@ -1,0 +1,5 @@
+# runtime state: goals, captures, plans (lives on the Sprite disk, never in git)
+data/
+.env
+__pycache__/
+*.pyc
