@@ -14,7 +14,7 @@ Plain files, no build step. Every URL inside the kit is relative, so the folder 
 <script src="/static/kit/pa-plan.js"></script>     <!-- window.PAPlan -->
 ```
 
-The three scripts load their vendor files (`vendor/rough.js`, `vendor/d3-*.min.js`) on demand from
+The three scripts load their vendor files (`vendor/rough.js`, `vendor/d3-*-min.js`) on demand from
 their own folder. `window.PAGraph` and `window.PAPlan` exist as soon as the script runs.
 Without JS every component still looks hand-cut (CSS borders); with JS the lines turn sketchy.
 

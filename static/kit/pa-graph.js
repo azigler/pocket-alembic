@@ -61,9 +61,9 @@
         ? Promise.resolve()
         : Promise.all(
             ['dispatch', 'quadtree', 'timer'].map((m) =>
-              PAKit.load(`vendor/d3-${m}.min.js`),
+              PAKit.load(`vendor/d3-${m}-min.js`),
             ),
-          ).then(() => PAKit.load('vendor/d3-force.min.js'));
+          ).then(() => PAKit.load('vendor/d3-force-min.js'));
     return Promise.all([d3, PAKit.rough()]).then(([, rough]) => ({
       d3: window.d3,
       rough,
@@ -237,9 +237,13 @@
           return li;
         }),
       );
-      empty.hidden = nodes.length > 0;
+      // the empty state shows only once the graph is ready: before that the
+      // data may still be queued, and an early "No public Alembics" is false
+      empty.hidden = !sim || nodes.length > 0;
       canvas.style.visibility = nodes.length ? 'visible' : 'hidden';
       tools.hidden = nodes.length === 0;
+      // a host page hides its plain fallback list while this is set
+      el.classList.toggle('is-drawn', !!sim && nodes.length > 0);
     }
 
     // ---------- size + view ----------
@@ -448,8 +452,7 @@
           ctx.fillText(String(weight(n)), sx, sy + 1);
         }
       }
-      const labelMax =
-        labelMaxOpt ?? clamp(Math.round((W * H) / 42000), 5, 30);
+      const labelMax = labelMaxOpt ?? clamp(Math.round((W * H) / 42000), 5, 30);
       const focus = (n) => n === hover || n === picked;
       const order = vis
         .filter((v) => now - v.n.born >= BORN_MS * 0.6 || focus(v.n))
@@ -687,6 +690,8 @@
     // ---------- data ----------
     function update(next) {
       if (!sim) {
+        // not ready yet (the vendor files load on demand): keep the newest
+        // data; the first draw uses it as soon as the graph is ready
         queued = next;
         return api;
       }
@@ -817,6 +822,7 @@
         ro?.disconnect();
         sim?.stop();
         el.replaceChildren();
+        el.classList.remove('is-drawn', 'is-loading', 'is-failed');
       },
       get ready() {
         return ready;
@@ -856,6 +862,7 @@
           .force('y', d3.forceY(0).strength(0.075));
         resize();
         ro?.observe(el);
+        el.classList.remove('is-loading');
         update(queued);
         document.fonts?.ready.then(() => {
           widthCache.clear();
@@ -864,9 +871,14 @@
         return api;
       })
       .catch((e) => {
+        // no graph: leave the host's fallback list in view
+        el.classList.remove('is-loading');
+        el.classList.add('is-failed');
         console.warn(e.message);
         return api;
       });
+    el.classList.add('is-loading');
+    el.classList.remove('is-drawn', 'is-failed');
     renderList();
     return api;
   }
