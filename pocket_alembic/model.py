@@ -77,24 +77,35 @@ def load_prompt(name, **values):
     return _PLACEHOLDER.sub(lambda m: vals.get(m.group(1), m.group(0)), text)
 
 
+REPLY_MAX = 200_000
+_DECODER = json.JSONDecoder()
+_FENCE = re.compile(r"```(?:json|JSON)?[ \t]*\r?\n?")
+
+
 def first_json_object(text):
-    """Pull the first {...} block out of a model reply."""
-    text = text.strip()
-    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
-    if fence:
-        text = fence.group(1)
-    start = text.find("{")
-    if start < 0:
-        raise ValueError("no JSON object in model reply")
-    depth = 0
-    for i in range(start, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return json.loads(text[start : i + 1])
-    raise ValueError("unbalanced JSON in model reply")
+    """The first JSON object in a model reply.
+
+    A real JSON parser (raw_decode) is tried from each "{" in turn, so a
+    brace or a ``` fence inside a JSON string never cuts the object short.
+    A ```json fence is searched first, then the whole reply."""
+    text = (text or "")[:REPLY_MAX]
+    starts = []
+    m = _FENCE.search(text)
+    if m:
+        starts.append(m.end())
+    starts.append(0)
+    for base in starts:
+        i = text.find("{", base)
+        while i >= 0:
+            try:
+                obj, _ = _DECODER.raw_decode(text, i)
+            except ValueError:
+                i = text.find("{", i + 1)
+                continue
+            if isinstance(obj, dict):
+                return obj
+            i = text.find("{", i + 1)
+    raise ValueError("no JSON object in model reply")
 
 
 class Model:

@@ -325,3 +325,43 @@ class StreamsAndBodies(ServerCase):
                 break
             time.sleep(0.1)
         self.assertEqual(self.get("/healthz")[0], 200)
+
+
+class ModelJson(AgentCase):
+    def test_braces_and_fences_inside_strings_parse(self):
+        f = modelmod.first_json_object
+        self.assertEqual(
+            f('{"text": "use {x} and } here", "n": 1}'),
+            {"text": "use {x} and } here", "n": 1},
+        )
+        reply = (
+            "Here it is:\n```json\n"
+            '{"text": "run ```bash\\nls {a}\\n``` first", "nodes": []}'
+            "\n```\nDone."
+        )
+        self.assertEqual(f(reply)["text"], "run ```bash\nls {a}\n``` first")
+        self.assertEqual(f('Note {not json} then {"a": 1}'), {"a": 1})
+        self.assertEqual(f('[1, 2] {"a": 2}'), {"a": 2})
+        with self.assertRaises(ValueError):
+            f("no object here {")
+        with self.assertRaises(ValueError):
+            f("")
+
+    def test_a_plan_with_braces_in_its_text_keeps_its_map(self):
+        import json
+
+        aid, _, _ = self.create(links=[])
+        graph = {
+            "text": "Steps: write {config} files; close the } brace.",
+            "nodes": [
+                {"id": "a", "label": "A {x}", "check": "File a exists."},
+                {"id": "b", "label": "B", "check": "File b exists."},
+            ],
+            "edges": [{"source": "a", "target": "b"}],
+        }
+        self.world.plan_replies.append("```json\n" + json.dumps(graph) + "\n```")
+        self.agent.add_detail(aid, "fold me", "Kim")
+        self.agent.fold(aid)
+        j = self.agent.alembic_json(aid, "owner")
+        self.assertEqual(len(j["plan"]["graph"]["nodes"]), 2)
+        self.assertIn("{config}", j["plan"]["text"])
