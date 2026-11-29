@@ -237,6 +237,7 @@ def render(agent, strip, admin, actions_enabled, notice=""):
         out.append(
             "<table><tr><th>version</th><th>checkpoint</th><th>created (UTC)</th><th>plan</th><th></th></tr>"
         )
+        current = s["versions"][-1]["name"] if s["versions"] else ""
         for name, vn, c in rows:
             plan_link = (
                 f'<a href="/plan/v{vn}.md">plan v{vn}</a>'
@@ -249,8 +250,13 @@ def render(agent, strip, admin, actions_enabled, notice=""):
                 "Restore (asks for approval)",
                 admin,
             )
+            mark = (
+                ' <span class="current">(current)</span>'
+                if name == current
+                else ""
+            )
             out.append(
-                f"<tr><td><code>{_e(name)}</code></td><td>{_e(c['id'])}</td><td>{_e(c.get('create_time'))}</td><td>{plan_link}</td><td>{btn}</td></tr>"
+                f"<tr><td><code>{_e(name)}</code>{mark}</td><td>{_e(c['id'])}</td><td>{_e(c.get('create_time'))}</td><td>{plan_link}</td><td>{btn}</td></tr>"
             )
         out.append("</table>")
     else:

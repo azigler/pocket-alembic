@@ -128,7 +128,7 @@ def fake_model_reply(world, prompt):
             "Build, then test end to end.",
         ]
         for a in answers:
-            steps.insert(-1, f"Apply the decision: {a.strip()}.")
+            steps.insert(-1, f"Apply the decision: {a.strip().rstrip(".")}.")
         lines += [f"{i}. {s}" for i, s in enumerate(steps, 1)]
         lines += [
             "",

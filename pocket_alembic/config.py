@@ -6,11 +6,26 @@ placeholders.
 """
 
 import os
+import re
 from dataclasses import dataclass, field
 
 
 def _list(value):
-    return [v.strip().lower() for v in (value or "").split(",") if v.strip()]
+    # Commas, semicolons or spaces: the Sprite service --env flag already
+    # uses commas between variables, so use ";" there between addresses.
+    return [v.strip().lower() for v in re.split(r"[,;\s]+", value or "") if v.strip()]
+
+
+def load_env_file(path, env):
+    """Read KEY=VALUE lines from a file on the Sprite disk (never the repo)."""
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, _, v = line.partition("=")
+            env.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+    return env
 
 
 def _int(value, default):
@@ -34,6 +49,12 @@ class Config:
 
     # Sprites gateway. Each connector is a provider key + a connection id.
     gateway_base: str = "https://api.sprites.dev/v1/gateway"
+    # Provider keys in the gateway path. "openrouter" is shown in the
+    # connectors doc; "agentmail" and "firecrawl" are UNVERIFIED guesses
+    # from the catalog names until scripts/discover-gateway.sh confirms.
+    agentmail_provider: str = "agentmail"
+    firecrawl_provider: str = "firecrawl"
+    openrouter_provider: str = "openrouter"
     agentmail_conn: str = ""
     firecrawl_conn: str = ""
     openrouter_conn: str = ""
@@ -73,6 +94,9 @@ class Config:
             gateway_base=e.get(
                 "SPRITES_GATEWAY_BASE", "https://api.sprites.dev/v1/gateway"
             ).rstrip("/"),
+            agentmail_provider=e.get("AGENTMAIL_PROVIDER", "agentmail"),
+            firecrawl_provider=e.get("FIRECRAWL_PROVIDER", "firecrawl"),
+            openrouter_provider=e.get("OPENROUTER_PROVIDER", "openrouter"),
             agentmail_conn=e.get("AGENTMAIL_CONNECTION_ID", ""),
             firecrawl_conn=e.get("FIRECRAWL_CONNECTION_ID", ""),
             openrouter_conn=e.get("OPENROUTER_CONNECTION_ID", ""),
