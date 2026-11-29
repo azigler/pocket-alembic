@@ -1,5 +1,6 @@
 """Shared test setup: a fake gateway, a temp data dir, fake checkpoints."""
 
+import re
 import shutil
 import tempfile
 import unittest
@@ -55,7 +56,7 @@ class AgentCase(unittest.TestCase):
         return self.agent.poll()
 
     def answer(self, text):
-        q = self.world.last_sent()
+        q = [s for s in self.world.sent if re.search(r"\bQ\d", s["subject"])][-1]
         self.world.deliver(
             ALLOWED, "Re: " + q["subject"], text, in_reply_to=q["message_id"]
         )

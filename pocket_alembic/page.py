@@ -103,6 +103,15 @@ def render(agent, strip, admin, actions_enabled, notice=""):
     ]
     if notice:
         out.append(f'<p class="notice">{_e(notice)}</p>')
+    cfg = getattr(agent, "cfg", None)
+    if cfg is not None and not cfg.intake_on:
+        out.append(
+            '<p class="failing">Intake is off: the agent reads no new mail right now.</p>'
+        )
+    elif cfg is not None and cfg.agentmail_inbox_id and "@" in cfg.agentmail_inbox_id:
+        out.append(
+            f'<p class="intake">Mail a goal, with links, to <b>{_e(cfg.agentmail_inbox_id)}</b>.</p>'
+        )
 
     # strip
     out.append(
@@ -304,7 +313,8 @@ def render(agent, strip, admin, actions_enabled, notice=""):
             f'<p class="failing">Step "{_e(s["stuck"])}" is stuck. {_form("retry", {}, "Retry", admin)}</p>'
         )
     out.append(
-        f"<p>Refused messages (not on the allowlist, or flagged by AgentMail): {_e(s['refused'])}</p><ul>"
+        f"<p>Refused messages (not on the allowlist, or flagged by AgentMail): {_e(s['refused'])}. "
+        f"New goals dropped over the daily cap: {_e(s.get('capped', 0))}</p><ul>"
     )
     for ev in reversed(s["events"][-20:]):
         out.append(f"<li><small>{_e(ev['at'])}</small> {_e(ev['text'])}</li>")

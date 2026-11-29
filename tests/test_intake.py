@@ -51,13 +51,16 @@ class IntakeAllowlist(AgentCase):
         self.assertIsNone(self.agent.state["goal"])
         self.assertEqual(self.world.sent, [])
 
-    def test_second_goal_is_queued_not_answered(self):
+    def test_second_goal_is_queued_with_one_in_line_reply(self):
+        # Changed 2026-11-29 (open intake ruling): a queued goal gets one
+        # short "you're in line" reply instead of silence.
         self.send_goal()
         sent_before = len(self.world.sent)
         self.world.deliver(ALLOWED, "Another goal", "Plan something else.")
         self.agent.poll()
         self.assertEqual(len(self.agent.state["queue"]), 1)
-        self.assertEqual(len(self.world.sent), sent_before)
+        self.assertEqual(len(self.world.sent), sent_before + 1)
+        self.assertIn("in line", self.world.sent[-1]["subject"])
 
     def test_same_message_is_processed_once(self):
         self.send_goal()
@@ -131,6 +134,12 @@ class WebhookPayload(unittest.TestCase):
         )
         m = mail.normalize(ev["message"])
         self.assertEqual(m["from_addr"], "jane@example.com")
+        # The docs example carries no authentication_results: never a pass.
+        self.assertEqual(
+            mail.accept(m, ["jane@example.com"]),
+            (False, "no authentication results"),
+        )
+        m["authentication_results"] = {"dmarc": "pass"}
         self.assertEqual(mail.accept(m, ["jane@example.com"]), (True, "ok"))
         self.assertFalse(mail.accept(m, ["owner@example.com"])[0])
 

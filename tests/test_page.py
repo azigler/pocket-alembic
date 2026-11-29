@@ -213,6 +213,7 @@ class Webhook(ServerCase):
                     "subject": "Goal: signed",
                     "text": "Go.",
                     "labels": ["received"],
+                    "authentication_results": {"dmarc": "pass"},
                 },
             }
         ).encode()

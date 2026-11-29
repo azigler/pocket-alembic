@@ -17,8 +17,10 @@ inbox-scoped key lists messages (200) but cannot read the inbox record
 (403, no 'inbox_read'). AGENTMAIL_PATH_PREFIX overrides the prefix.
 
 Relay safety:
-  * Inbound: only From addresses on the allowlist are read. AgentMail's
-    own "unauthenticated" / "spam" / "blocked" labels are dropped too.
+  * Inbound: only From addresses on the allowlist ("*" = anyone) are read,
+    and only when AgentMail's authentication_results show the mail really
+    came from the From domain (auth_ok). AgentMail's own "unauthenticated"
+    / "spam" / "blocked" labels are dropped too.
   * Outbound: send() refuses any recipient not on the allowlist. It never
     uses the inbound Reply-To or Cc, and it uses /send (explicit "to")
     rather than /reply, so a forged Reply-To cannot redirect a reply.
@@ -54,7 +56,50 @@ def addresses(values):
 
 
 def is_allowed(addr, allowlist):
-    return bool(addr) and addr.lower() in set(allowlist)
+    """True if addr is on the allowlist.
+
+    An entry is a full address ("jane@example.com") or a domain written
+    "@example.com". A domain entry matches that exact domain only: not a
+    subdomain (mail.example.com) and not a lookalike (example.com.evil.test).
+    """
+    addr = (addr or "").strip().lower()
+    if not addr or addr.count("@") != 1:
+        return False
+    local, domain = addr.split("@")
+    if not local or not domain:
+        return False
+    entries = {a.strip().lower() for a in allowlist if a and a.strip()}
+    return "*" in entries or addr in entries or ("@" + domain) in entries
+
+
+def _aligned(domain, from_domain):
+    """Relaxed alignment: same domain, or one is a subdomain of the other."""
+    d, f = (domain or "").lower().strip("."), (from_domain or "").lower()
+    return bool(d) and (d == f or f.endswith("." + d) or d.endswith("." + f))
+
+
+def auth_ok(msg):
+    """Did the inbound mail authenticate as its From domain?
+
+    Uses AgentMail's authentication_results (the Authentication-Results
+    header is never passed through, because a sender could forge it):
+    https://docs.agentmail.to/api-reference/inboxes/messages/get
+    Pass when DMARC passes, or DKIM or SPF passes for a domain aligned with
+    the From domain. Missing or empty results are not a pass, so a forged
+    From never makes the agent mail a third party.
+    Returns (ok, reason).
+    """
+    ar = msg.get("authentication_results") or {}
+    if not ar:
+        return False, "no authentication results"
+    from_domain = (msg.get("from_addr") or "").rpartition("@")[2]
+    if ar.get("dmarc") == "pass":
+        return True, "dmarc pass"
+    if ar.get("dkim") == "pass" and _aligned(ar.get("dkim_domain"), from_domain):
+        return True, "dkim pass, aligned"
+    if ar.get("spf") == "pass" and _aligned(ar.get("spf_domain"), from_domain):
+        return True, "spf pass, aligned"
+    return False, "not authenticated as the From domain"
 
 
 # --- Svix signature check (AgentMail delivers webhooks through Svix) ------
@@ -155,6 +200,7 @@ def normalize(msg):
         "in_reply_to": msg.get("in_reply_to") or "",
         "references": msg.get("references") or [],
         "timestamp": msg.get("timestamp") or "",
+        "authentication_results": msg.get("authentication_results") or {},
     }
 
 
@@ -235,6 +281,9 @@ def accept(msg, allowlist):
         return False, "label:" + ",".join(sorted(bad))
     if not is_allowed(msg.get("from_addr", ""), allowlist):
         return False, "sender not on allowlist"
+    ok, why = auth_ok(msg)
+    if not ok:
+        return False, why
     return True, "ok"
 
 

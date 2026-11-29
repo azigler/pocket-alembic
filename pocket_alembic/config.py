@@ -82,6 +82,15 @@ class Config:
     # Intake polling, in seconds (0 = off).
     poll_seconds: int = 30
 
+    # Spend caps on new goals (started or queued), per UTC day. A message
+    # over a cap is dropped with no reply and counted on the page.
+    goals_per_sender_day: int = 3
+    goals_per_day: int = 50
+
+    # Kill switch: ALEMBIC_INTAKE=off stops reading mail at once (no new
+    # goals, no answers, no replies). Anything else means on.
+    intake_on: bool = True
+
     @classmethod
     def from_env(cls, env=None):
         e = os.environ if env is None else env
@@ -111,4 +120,7 @@ class Config:
             checkpoint_backend=e.get("ALEMBIC_CHECKPOINTS", "sprite"),
             sprite_socket=e.get("SPRITE_API_SOCKET", "/.sprite/api.sock"),
             poll_seconds=_int(e.get("ALEMBIC_POLL_SECONDS"), 30),
+            goals_per_sender_day=_int(e.get("ALEMBIC_GOALS_PER_SENDER_DAY"), 3),
+            goals_per_day=_int(e.get("ALEMBIC_GOALS_PER_DAY"), 50),
+            intake_on=e.get("ALEMBIC_INTAKE", "on").strip().lower() != "off",
         )

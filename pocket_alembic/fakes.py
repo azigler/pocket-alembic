@@ -69,6 +69,7 @@ class FakeWorld:
         labels=None,
         reply_to=None,
         cc=None,
+        auth=None,
     ):
         with self.lock:
             n = next(self._ids)
@@ -92,6 +93,13 @@ class FakeWorld:
                 "extracted_text": text,
                 "in_reply_to": in_reply_to or "",
                 "size": len(text),
+                # AgentMail's authentication_results; DMARC pass unless a test
+                # says otherwise (auth={} = no results, as on old mail).
+                "authentication_results": (
+                    {"dmarc": "pass", "dmarc_domain": sender.rsplit("@", 1)[-1]}
+                    if auth is None
+                    else auth
+                ),
             }
             self.messages.append(m)
             return m

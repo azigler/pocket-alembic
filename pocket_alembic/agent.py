@@ -16,6 +16,8 @@ Only interview questions are sent without a human click. Everything else
 """
 
 import difflib
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -56,6 +58,10 @@ def empty_state():
         "outbox": [],
         "seen": [],
         "refused": 0,
+        "capped": 0,
+        # {"day": "YYYY-MM-DD", "total": n, "by_sender": {digest: n}}.
+        # Senders are keyed by a keyed digest, never stored as addresses here.
+        "goal_counts": {"day": "", "total": 0, "by_sender": {}},
         "events": [],
         "closed": [],
     }
@@ -191,6 +197,11 @@ class Agent:
         q = self.current_question()
         if not q:
             return False
+        # Only the goal's own sender may answer it: with a domain on the
+        # allowlist, a second allowed sender must not steer someone's goal.
+        goal = self.state.get("goal") or {}
+        if (msg.get("from_addr") or "").lower() != (goal.get("from_addr") or "").lower():
+            return False
         if msg["in_reply_to"]:
             return _bare_id(msg["in_reply_to"]) == _bare_id(
                 q["sent_message_id"]
@@ -201,6 +212,8 @@ class Agent:
 
     def handle(self, raw_msg):
         """Process one inbound message (from a poll or a verified webhook)."""
+        if not self.cfg.intake_on:
+            return "intake-off"
         msg = mailmod.normalize(raw_msg)
         with self.lock:
             mid = msg["message_id"]
@@ -223,6 +236,19 @@ class Agent:
                     "ignored a reply that does not answer the open question"
                 )
                 result = "stale"
+            elif not self._under_goal_caps(msg["from_addr"]):
+                self.state["capped"] += 1
+                if self._notice_once(msg["from_addr"], "cap"):
+                    self._polite(
+                        msg,
+                        "Over today's limit",
+                        "Thanks for trying the Pocket Alembic. It takes a few new"
+                        " goals per sender (and per day overall) so the experiment"
+                        " stays cheap, and today's limit is reached. Please try"
+                        " again tomorrow (UTC).",
+                    )
+                self.log("a new goal was over the daily cap; one polite reply at most")
+                result = "capped"
             elif (
                 self.state["goal"] and self.state["goal"]["status"] != "closed"
             ):
@@ -234,6 +260,14 @@ class Agent:
                         "message_id": mid,
                         "received_at": utc_now(),
                     }
+                )
+                self._polite(
+                    msg,
+                    "You're in line",
+                    "Thanks for your goal. The Pocket Alembic works on one goal at"
+                    f" a time, and yours is number {len(self.state['queue'])} in"
+                    " line. Its first question comes by mail when it starts."
+                    + (f" Follow along: {self.page_url}" if self.page_url else ""),
                 )
                 self.log(
                     "queued a second goal: one goal at a time, it starts when this one closes"
@@ -253,6 +287,48 @@ class Agent:
             self.save()
         self.run_pending()
         return result
+
+    def _notice_once(self, addr, kind):
+        """True the first time today this sender gets this kind of notice."""
+        c = self.state.setdefault("goal_counts", {})
+        seen = c.setdefault("notices", [])
+        k = kind + ":" + self._sender_key(addr)
+        if k in seen:
+            return False
+        seen.append(k)
+        return True
+
+    def _polite(self, msg, subject, text):
+        """A short reply to an authenticated sender. Failure is logged only."""
+        try:
+            self.mail.send(
+                msg["from_addr"],
+                f"{subject} (Re: {msg['subject'][:60]})",
+                text,
+                in_reply_to=msg["message_id"] or None,
+            )
+        except (mailmod.RelayRefused, GatewayError, OSError, ValueError) as e:
+            self.log(f"polite reply failed: {str(e)[:120]}")
+
+    def _sender_key(self, addr):
+        key = (self.cfg.admin_token or "pocket-alembic").encode()
+        return hmac.new(key, addr.lower().encode(), hashlib.sha256).hexdigest()[:16]
+
+    def _under_goal_caps(self, addr):
+        """Count one new goal for addr if it fits today's caps (UTC day)."""
+        day = datetime.now(UTC).strftime("%Y-%m-%d")
+        c = self.state.setdefault("goal_counts", {})
+        if c.get("day") != day:
+            c.clear()
+            c.update({"day": day, "total": 0, "by_sender": {}})
+        k = self._sender_key(addr)
+        if c["total"] >= self.cfg.goals_per_day:
+            return False
+        if c["by_sender"].get(k, 0) >= self.cfg.goals_per_sender_day:
+            return False
+        c["total"] += 1
+        c["by_sender"][k] = c["by_sender"].get(k, 0) + 1
+        return True
 
     def _start_goal(self, g):
         gid = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -593,7 +669,7 @@ class Agent:
     # --- polling -----------------------------------------------------
     def poll(self):
         """Read new allowlisted mail through the gateway. Oldest first."""
-        if not self.mail.configured:
+        if not self.cfg.intake_on or not self.mail.configured:
             return 0
         items = self.mail.list_received()
         new = [

@@ -33,13 +33,28 @@ reply     ──> plan vN (OpenRouter) ──> checkpoint "vN-<qid>" ──> nex
 last      ──> final plan mail drafted ──> waits on the page for Approve
 ```
 
-- **Intake.** AgentMail through its Sprites connector. The agent reads mail
-  only from `ALEMBIC_ALLOWLIST` and mails only those addresses. Messages
-  that AgentMail labels `unauthenticated`, `spam` or `blocked` are dropped.
-  A refused sender gets no reply at all.
-- **One goal at a time.** A second goal is queued, not answered. It starts
-  when the open goal closes. (Queue rather than a "one at a time" reply,
-  because that reply would be one more unattended outgoing mail.)
+- **Intake.** AgentMail through its Sprites connector. `ALEMBIC_ALLOWLIST`
+  says who may mail it: `*` for anyone (the Hacksgiving setting), full
+  addresses, or a domain written `@example.com` (that exact domain only).
+  Only the goal's own sender can answer its questions, and the agent mails
+  only the sender.
+- **Sender authentication.** The agent acts on a message only when
+  AgentMail's `authentication_results` show DMARC pass, or a DKIM or SPF
+  pass for a domain aligned with the From domain. Missing results are not
+  a pass. So a forged From cannot make the agent mail a third party.
+  Messages labelled `unauthenticated`, `spam` or `blocked` are dropped. A
+  refused message gets no reply at all.
+- **Spend caps.** New goals are capped per sender and in total per UTC day
+  (`ALEMBIC_GOALS_PER_SENDER_DAY`, default 3; `ALEMBIC_GOALS_PER_DAY`,
+  default 50). Over a cap, the sender gets one polite reply per day, and
+  the page counts it. The cap counts keep a keyed digest of the sender, not
+  the address. The OpenRouter key's own limit is the spend ceiling.
+- **Kill switch.** `ALEMBIC_INTAKE=off` stops intake at once: no mail is
+  read, nothing is answered, and the page says so. On a Sprite, set it in
+  the env file and restart the service:
+  `sed -i 's/^ALEMBIC_INTAKE=.*/ALEMBIC_INTAKE=off/' ~/alembic.env && sprite-env services restart alembic`.
+- **One goal at a time.** A second goal is queued, and its sender gets one
+  short "you're in line" reply. It starts when the open goal closes.
 - **Raw capture.** `sources/<n>-<slug>.html` is Firecrawl's `rawHtml`, byte
   for byte; `.md` is Firecrawl's markdown conversion beside it;
   `sources.json` records url, fetched_at (UTC), bytes and status. A failed
