@@ -806,6 +806,13 @@ class RandomizeAndTour(ServerCase):
         self.assertNotIn("placeholder = 'your name'", body)
         self.assertIn("localStorage.setItem('pa-name'", body)
 
+    def test_source_and_note_forms_remember_the_name_and_a_working_cue_exists(self):
+        status, body, _ = self.get("/static/pa.js")
+        self.assertEqual(status, 200)
+        self.assertIn("f.querySelector('input[name=by]')", body)
+        self.assertIn("j.loop && j.loop.working", body)
+        self.assertIn("function workingCue(step)", body)
+
     def test_owner_page_carries_the_tour_and_a_viewer_page_does_not(self):
         aid, okey, _ = self.create(visibility="public")
         _, owner, _ = self.get(f"/a/{aid}", {"Cookie": f"pa_{aid}={okey}"})

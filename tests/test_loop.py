@@ -285,3 +285,18 @@ class CopyRoute(ServerCase):
         ]
         self.assertEqual(len(copies), 2)
         self.assertTrue(all(a["visibility"] == "private" for a in copies))
+
+
+class WorkingCue(AgentCase):
+    # Lab 11-29: a slow first step showed no cue on the page.
+    def test_loop_working_names_the_next_step_unless_stuck_or_paused(self):
+        aid, _, _ = self.create()
+        a = self.a(aid)
+        a["pending"], a["stuck"], a["paused"] = [], "", None
+        self.assertEqual(self.agent.alembic_json(aid, "owner")["loop"]["working"], "")
+        a["pending"] = ["ask"]
+        self.assertEqual(self.agent.alembic_json(aid, "viewer")["loop"]["working"], "ask")
+        a["stuck"] = "ask"
+        self.assertEqual(self.agent.alembic_json(aid, "owner")["loop"]["working"], "")
+        a["stuck"], a["paused"] = "", "budget"
+        self.assertEqual(self.agent.alembic_json(aid, "owner")["loop"]["working"], "")

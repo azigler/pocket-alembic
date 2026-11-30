@@ -2198,6 +2198,11 @@ class Agent:
                 "comments": all_comments,
                 "changes": changes,
                 "loop": {
+                    "working": (
+                        a["pending"][0]
+                        if a["pending"] and not a["stuck"] and not a.get("paused")
+                        else ""
+                    ),
                     "unfolded": len(unfolded),
                     "pending": [
                         p for p in a["pending"] if p in ("reread", "plan")

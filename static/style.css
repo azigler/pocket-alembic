@@ -862,3 +862,24 @@ html body .pa-pick-tag.pa-pick-tag {
     transition: none;
   }
 }
+
+.pa-spinner {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -0.1em;
+  animation: pa-spin 0.9s linear infinite;
+}
+@keyframes pa-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pa-spinner {
+    animation: none;
+  }
+}

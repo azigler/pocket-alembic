@@ -159,8 +159,11 @@
   function wireForms(after) {
     var forms = document.querySelectorAll('form.pa-live-form');
     Array.prototype.forEach.call(forms, (f) => {
+      var byIn = f.querySelector('input[name=by]');
+      if (byIn && !byIn.value) byIn.value = localStorage.getItem('pa-name') || '';
       f.addEventListener('submit', (ev) => {
         ev.preventDefault();
+        if (byIn && byIn.value.trim()) localStorage.setItem('pa-name', byIn.value.trim());
         var data = new URLSearchParams(new FormData(f));
         var btn = f.querySelector('button');
         if (btn) btn.disabled = true;
@@ -400,6 +403,26 @@
       return box;
     }
 
+    var WORKING = {
+      capture: 'Working: capturing the sources',
+      plan: 'Working: writing the next plan version',
+      checkpoint: 'Working: saving a version',
+      ask: 'Working: choosing the next question',
+      reread: 'Working: re-reading its questions',
+    };
+    function workingCue(step) {
+      var p = el('p', 'pa-thinking pa-working');
+      p.setAttribute('role', 'status');
+      add(
+        p,
+        el('span', 'pa-spinner'),
+        ' ',
+        (WORKING[step] || 'Working') +
+          '. This can take a minute when it is busy; the page updates by itself',
+      );
+      return p;
+    }
+
     function renderSources(j) {
       var ol = clear($('pa-sources'));
       if (!j.sources.length) add(ol, el('li', 'pa-empty', 'No sources yet.'));
@@ -487,7 +510,10 @@
       var box = clear($('pa-current'));
       var cur = iv.current;
       var answeredN = iv.answered.length;
-      if (j.stage === 'sources' && !cur && !iv.answered.length) {
+      var working = (j.loop && j.loop.working) || '';
+      if (working && !cur && !iv.done) {
+        add(box, workingCue(working));
+      } else if (j.stage === 'sources' && !cur && !iv.answered.length) {
         add(
           box,
           el(
@@ -496,7 +522,8 @@
             'Sources first. The interview starts when the owner is ready.',
           ),
         );
-      } else {
+      }
+      if (!(j.stage === 'sources' && !cur && !iv.answered.length)) {
         add(
           box,
           el(
@@ -607,7 +634,10 @@
         add(box, el('p', 'pa-ready', 'Plan ready. The interview is complete.'));
       } else if (j.paused) {
         add(box, el('p', 'pa-paused', 'paused: ' + j.paused));
-      } else if (j.stage !== 'sources' || (j.loop && j.loop.pending.length)) {
+      } else if (
+        !working &&
+        (j.stage !== 'sources' || (j.loop && j.loop.pending.length))
+      ) {
         add(
           box,
           el(
