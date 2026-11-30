@@ -277,7 +277,7 @@
       {
        "id": "polish",
        "label": "First-run polish from Andrew's own test",
-       "done": false,
+       "done": true,
        "check": "A new Alembic without sources asks for sources first; Randomize fills a goal and links; the key has a copy button",
        "sources": [],
        "group": "Check"
@@ -285,15 +285,15 @@
       {
        "id": "film",
        "label": "The launch film",
-       "done": false,
-       "check": "A 60-90 s film, art-led, with a few real app shots, linked from the post",
+       "done": true,
+       "check": "A 64 s film, art-led (papercraft set, glass alembics), with real app shots; uploaded with the post, a public copy linked from the repo README",
        "sources": [],
        "group": "Ship"
       },
       {
        "id": "post",
        "label": "Post and submit",
-       "done": false,
+       "done": true,
        "check": "The post is live tagging Fly.io, and the form is sent with the code link, the demo link and the sentence",
        "sources": [
         "https://fly.io/hacksgiving",
