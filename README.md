@@ -9,6 +9,9 @@ Hacksgiving 2026.
 owner's public Alembics, press "Try this one yourself" on any of them, or
 start your own).
 
+**Watch the launch film (64 s):**
+https://cdn.zig.computer/pocket-alembic/pocket-alembic-launch-film-16x9.mp4
+
 ## What it is
 
 **Feed it a mess. Get a plan.**
